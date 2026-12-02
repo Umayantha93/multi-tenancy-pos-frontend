@@ -11,7 +11,7 @@ import { api, currentFeatures } from "@/lib/api";
 import { allowsRepairJobs, allowsServiceJobs, APPLIANCE_TYPE_LABELS } from "@/lib/business-profiles";
 import { useT } from "@/lib/locale";
 
-type JobKind = "repair" | "service";
+type JobKind = "repair" | "service" | "installation";
 type ServicePlace = "workshop" | "on_site";
 
 type ApplianceMatch = {
@@ -55,7 +55,7 @@ function applianceOptionLabel(key: string, name: string, t: (key: string) => str
   return APPLIANCE_TYPE_LABELS[key] ? t(`admit.appliance_${key}`) : name;
 }
 
-function ChoiceRow({
+function ChoiceButtons({
   label,
   value,
   options,
@@ -68,29 +68,21 @@ function ChoiceRow({
 }) {
   if (options.length === 0) return null;
   return (
-    <div className="text-xs font-semibold">
-      {label}
-      <div
-        className="mt-1.5 grid h-7 overflow-hidden border border-[#c9c5b9] bg-white"
-        style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
-        role="group"
-        aria-label={label}
-      >
-        {options.map(([id, text]) => {
-          const selected = value === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onChange(id)}
-              aria-pressed={selected}
-              className={`min-w-0 truncate px-2 text-[10px] font-bold uppercase leading-none ${selected ? "bg-[#20221f] text-white" : "text-[#20221f] hover:bg-[#f7f5ef]"}`}
-            >
-              {text}
-            </button>
-          );
-        })}
-      </div>
+    <div className="flex h-7 w-full overflow-hidden border border-[#c9c5b9] bg-white" role="group" aria-label={label}>
+      {options.map(([id, text]) => {
+        const selected = value === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={() => onChange(id)}
+            aria-pressed={selected}
+            className={`inline-flex h-7 min-w-0 flex-1 items-center justify-center whitespace-nowrap px-2 text-[10px] font-bold uppercase leading-none ${selected ? "bg-[#20221f] text-white" : "text-[#20221f] hover:bg-[#f7f5ef]"}`}
+          >
+            {text}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -143,8 +135,7 @@ export default function AdmitAppliancePage() {
     const service = allowsServiceJobs("ac_service", features);
     setCanRepair(repair);
     setCanService(service);
-    if (repair && !service) setJobKind("repair");
-    if (service && !repair) setJobKind("service");
+    setJobKind(repair ? "repair" : service ? "service" : "installation");
     if (features.includes("admit_vehicle") || features.includes("employees_management")) {
       api<{ data: Array<{ id: number; name: string; position?: string | null }> }>("/employees/options")
         .then((result) => setEmployees(result.data))
@@ -267,6 +258,16 @@ export default function AdmitAppliancePage() {
       setSaving(false);
     }
   }
+
+  const placeOptions: Array<[string, string]> = [
+    ["workshop", t("admit.workshop")],
+    ["on_site", t("admit.on_site")],
+  ];
+  const jobOptions: Array<[string, string]> = [
+    ...(canRepair ? [["repair", t("admit.repair")] as [string, string]] : []),
+    ...(canService ? [["service", t("admit.service")] as [string, string]] : []),
+    ["installation", t("admit.installation")],
+  ];
 
   return (
     <AppShell title={t("admit.title_appliance")} eyebrow={t("admit.eyebrow")}>
@@ -412,24 +413,28 @@ export default function AdmitAppliancePage() {
                 {t("admit.fault")}
                 <input name="fault_description" className={`${inputClass} mt-2`} />
               </label>
-              <ChoiceRow
-                label={t("admit.service_place")}
-                value={servicePlace}
-                onChange={(next) => setServicePlace(next as ServicePlace)}
-                options={[["workshop", t("admit.workshop")], ["on_site", t("admit.on_site")]]}
-              />
-              <ChoiceRow
-                label={t("admit.job_type")}
-                value={jobKind}
-                onChange={(next) => setJobKind(next as JobKind)}
-                options={[
-                  ...(canRepair ? [["repair", t("admit.repair")] as [string, string]] : []),
-                  ...(canService ? [["service", t("admit.service")] as [string, string]] : []),
-                ]}
-              />
-              <label className="text-xs font-semibold">
+              <div
+                className="grid w-full items-center gap-x-4 gap-y-1.5 sm:col-span-2"
+                style={{ gridTemplateColumns: `${placeOptions.length}fr ${jobOptions.length}fr` }}
+              >
+                <p className="text-xs font-semibold leading-none">{t("admit.service_place")}</p>
+                <p className="text-xs font-semibold leading-none">{t("admit.job_type")}</p>
+                <ChoiceButtons
+                  label={t("admit.service_place")}
+                  value={servicePlace}
+                  onChange={(next) => setServicePlace(next as ServicePlace)}
+                  options={placeOptions}
+                />
+                <ChoiceButtons
+                  label={t("admit.job_type")}
+                  value={jobKind}
+                  onChange={(next) => setJobKind(next as JobKind)}
+                  options={jobOptions}
+                />
+              </div>
+              <label className="w-40 text-xs font-semibold">
                 {t("admit.job_date")}
-                <input type="date" value={admissionDate} onChange={(event) => setAdmissionDate(event.target.value)} className={`${inputClass} mt-1.5`} />
+                <input type="date" value={admissionDate} onChange={(event) => setAdmissionDate(event.target.value)} className={`${inputClass} mt-2`} />
               </label>
               {employees.length > 0 && (
                 <div className="sm:col-span-2">
