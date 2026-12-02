@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { AddressField } from "@/components/address-field";
-import { ErrorMessage, PageState, Panel, SuccessMessage, buttonClass, inputClass } from "@/components/ui";
+import { ErrorMessage, PageState, Panel, PasswordInput, SuccessMessage, buttonClass, inputClass } from "@/components/ui";
 import { HalfToggle, writeHalfView } from "@/components/half-toggle";
 import { api, currentFeatures, currentUser, mediaUrl, storeSession, User } from "@/lib/api";
 
@@ -12,6 +12,10 @@ export default function ProfilePage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [lockingBills, setLockingBills] = useState(false);
   const [billPrefix, setBillPrefix] = useState("");
   const [halfView, setHalfView] = useState(false);
@@ -112,6 +116,35 @@ export default function ProfilePage() {
       setError(caught instanceof Error ? caught.message : "Could not lock bill numbers.");
     } finally {
       setLockingBills(false);
+    }
+  }
+
+  async function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    if (newPassword !== confirmPassword) {
+      setError("New password and confirmation do not match.");
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      await api("/me/password", {
+        method: "PUT",
+        body: JSON.stringify({
+          current_password: currentPassword,
+          password: newPassword,
+          password_confirmation: confirmPassword,
+        }),
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setNotice("Password updated.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not change the password.");
+    } finally {
+      setSavingPassword(false);
     }
   }
 
@@ -245,6 +278,48 @@ export default function ProfilePage() {
           </form>
         </Panel>
       )}
+
+      <Panel className="mt-5 max-w-xl p-5">
+        <form onSubmit={changePassword} className="grid gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase">Change password</p>
+            <p className="mt-1 text-sm text-[#6f746e]">Use your current password, then choose a new one with at least 8 characters.</p>
+          </div>
+          <label className="text-xs font-bold uppercase">
+            Current password
+            <PasswordInput
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              required
+              autoComplete="current-password"
+              className={`${inputClass} mt-2 font-normal normal-case`}
+            />
+          </label>
+          <label className="text-xs font-bold uppercase">
+            New password
+            <PasswordInput
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              required
+              minLength={8}
+              autoComplete="new-password"
+              className={`${inputClass} mt-2 font-normal normal-case`}
+            />
+          </label>
+          <label className="text-xs font-bold uppercase">
+            Confirm new password
+            <PasswordInput
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              required
+              minLength={8}
+              autoComplete="new-password"
+              className={`${inputClass} mt-2 font-normal normal-case`}
+            />
+          </label>
+          <button disabled={savingPassword} className={buttonClass}>{savingPassword ? "Saving..." : "Change password"}</button>
+        </form>
+      </Panel>
     </AppShell>
   );
 }

@@ -50,7 +50,7 @@ type ProfitBill = {
   billing_type: "instant" | "credit";
   payment_status: string;
   refund_status?: string;
-  job_kind?: "service" | "repair" | "parts_sale";
+  job_kind?: "service" | "repair" | "parts_sale" | "installation";
   lines?: ProfitLine[];
   payments?: Array<{ id: number; amount: string; method: string; paid_at: string }>;
 };
@@ -404,7 +404,9 @@ export default function BillProfitsPage() {
                       <td>{formatDate(bill.admission_date)}</td>
                       {isGarage && (
                         <td className="capitalize">
-                          {bill.job_kind === "service"
+                          {bill.job_kind === "installation"
+                            ? "Installation"
+                            : bill.job_kind === "service"
                             ? (isPaint ? "Package" : "Service")
                             : bill.job_kind === "parts_sale"
                               ? (isPaint ? "Counter" : "Instant")
@@ -466,7 +468,7 @@ export default function BillProfitsPage() {
                 <h2 className="mt-1 font-display text-2xl font-semibold uppercase">{detail.bill_number}</h2>
                 <p className="mt-1 text-sm text-[#6f746e]">
                   {detail.customer?.name ?? "Walk-in"} · {detail.vehicle?.number_plate ?? "—"} · {formatDate(detail.admission_date)}
-                  {detail.job_kind ? ` · ${detail.job_kind === "service" ? "Service" : "Repair"}` : ""}
+                  {detail.job_kind ? ` · ${detail.job_kind === "installation" ? "Installation" : detail.job_kind === "service" ? "Service" : "Repair"}` : ""}
                 </p>
               </div>
               <button type="button" onClick={() => setDetail(null)} className="grid size-9 place-items-center border border-[#d7d3c8]" aria-label="Close">
