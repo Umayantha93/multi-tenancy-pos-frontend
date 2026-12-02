@@ -320,6 +320,8 @@ export default function BillDetailPage() {
   const [driverPhoneDraft, setDriverPhoneDraft] = useState("");
   const [nextServiceMileageDraft, setNextServiceMileageDraft] = useState("");
   const [nextServiceDueDraft, setNextServiceDueDraft] = useState("");
+  const [jobDateDraft, setJobDateDraft] = useState("");
+  const [savingJobDate, setSavingJobDate] = useState(false);
   const [headerEditing, setHeaderEditing] = useState(false);
   const headerEditingRef = useRef(false);
   const skipHeaderSubmit = useRef(false);
@@ -423,6 +425,9 @@ export default function BillDetailPage() {
       ? itemTypes.filter((option) => option.value === "discount")
       : itemTypes;
   useEffect(() => {
+    setJobDateDraft(bill?.admission_date ? String(bill.admission_date).slice(0, 10) : "");
+  }, [bill?.admission_date]);
+  useEffect(() => {
     if (!isCombinedJob) return;
     if (combinedSection === "repair") setType("labor");
     if (combinedSection === "discount") setType("discount");
@@ -458,6 +463,8 @@ export default function BillDetailPage() {
   const jobKindLabel =
     bill?.job_kind === "both"
       ? t("admit.both")
+      : bill?.job_kind === "installation"
+        ? t("admit.installation")
       : bill?.job_kind === "paint"
         ? (bill.paint_mode === "package" ? t("admit.paint_package") : t("admit.panel_work"))
       : bill?.job_kind === "service"
@@ -1554,6 +1561,26 @@ export default function BillDetailPage() {
     setCustomerMatches([]);
   }
 
+  async function saveJobDate(next: string) {
+    if (!bill || !next) return;
+    const current = bill.admission_date ? String(bill.admission_date).slice(0, 10) : "";
+    if (next === current) return;
+    setSavingJobDate(true);
+    setError("");
+    try {
+      const updated = await api<Bill>(`/bills/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({ admission_date: next }),
+      });
+      setBill(updated);
+    } catch (caught) {
+      setJobDateDraft(current);
+      setError(caught instanceof Error ? caught.message : "Could not save the job date.");
+    } finally {
+      setSavingJobDate(false);
+    }
+  }
+
   async function saveHeader(event?: FormEvent) {
     event?.preventDefault();
     if (skipHeaderSubmit.current) return;
@@ -2240,11 +2267,33 @@ export default function BillDetailPage() {
                     <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wide text-[#167c73]">{t("bill.free")}</p>
                   )}
                   <p className="bill-print-date text-[10px] font-semibold text-[#20221f] print:text-[9px]">
-                    {t("print.date", {
-                      date: bill.job_kind === "parts_sale" && bill.created_at
-                        ? new Date(bill.created_at).toLocaleString(locale === "si" ? "si-LK" : "en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
-                        : formatDate(bill.admission_date),
-                    })}
+                    {bill.job_kind === "parts_sale" ? (
+                      t("print.date", {
+                        date: bill.created_at
+                          ? new Date(bill.created_at).toLocaleString(locale === "si" ? "si-LK" : "en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+                          : formatDate(bill.admission_date),
+                      })
+                    ) : (
+                      <>
+                        <span className="hidden print:inline">
+                          {t("print.date", { date: formatDate(bill.admission_date) })}
+                        </span>
+                        <label className="no-print inline-flex items-center gap-2 font-normal normal-case">
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-[#6f746e]">{t("admit.job_date")}</span>
+                          <input
+                            type="date"
+                            value={jobDateDraft}
+                            disabled={savingJobDate}
+                            onChange={(event) => {
+                              const next = event.target.value;
+                              setJobDateDraft(next);
+                              if (next) void saveJobDate(next);
+                            }}
+                            className="h-7 border border-[#c9c5b9] bg-white px-1.5 text-[11px] font-semibold text-[#20221f] outline-none focus:border-[#167c73] disabled:opacity-60"
+                          />
+                        </label>
+                      </>
+                    )}
                   </p>
                   <div className="mt-0.5 space-y-0 text-[10px] leading-snug text-[#6f746e] print:text-[9px]">
                     {(bill.branch?.address || tenant?.address) && <p><span className="text-[#6f746e]">{t("common.address")}:</span> {bill.branch?.address || tenant?.address}</p>}
