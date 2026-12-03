@@ -9,7 +9,7 @@ import { buttonClass, ErrorMessage, inputClass, PageState, Panel } from "@/compo
 import { api, currentFeatures, formatDate, money } from "@/lib/api";
 import { billStatusClass, billStatusLabel } from "@/lib/bill-stamp";
 import { useBusinessProfile } from "@/lib/use-business-profile";
-import { usesVehicleJobs } from "@/lib/business-profiles";
+import { usesSiteJobs, usesVehicleJobs } from "@/lib/business-profiles";
 import { billShareUrl, whatsappHref } from "@/lib/whatsapp";
 
 type CustomerDetail = {
@@ -160,7 +160,7 @@ export default function CustomerDetailPage() {
                 <dd className="font-semibold">{customer.sms_opt_in === false ? "Opted out" : "Opted in"}</dd>
               </div>
               <div className="flex justify-between border-b border-[#e2ded4] pb-3">
-                <dt className="text-[#6f746e]">{profile.type === "ac_service" ? "Vehicles & appliances" : usesVehicleJobs(profile.type) && profile.type !== "device_repair" ? "Vehicles" : "Records"}</dt>
+                <dt className="text-[#6f746e]">{profile.type === "ac_service" ? "Vehicles & appliances" : usesSiteJobs(profile.type) ? "Sites" : usesVehicleJobs(profile.type) && profile.type !== "device_repair" ? "Vehicles" : "Records"}</dt>
                 <dd className="font-semibold">{customer.vehicles_count}</dd>
               </div>
               <div className="flex justify-between">

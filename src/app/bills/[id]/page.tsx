@@ -9,7 +9,7 @@ import { EmployeePicker } from "@/components/employee-picker";
 import { LaborCatalogPicker, type LaborCategory } from "@/components/labor-catalog-picker";
 import { buttonClass, ConfirmModal, ErrorMessage, inputClass, PageState, Panel } from "@/components/ui";
 import { api, formatDate, isMultiBranch, mediaUrl, money, SessionPayload, storeSession, Tenant } from "@/lib/api";
-import { APPLIANCE_TYPE_LABELS, applianceTypeLabel, billItemLabel, billLinePresentation, jobSubjectLine, PAINT_PANEL_NAMES, profileFor, sortBillItems, usesLaborCatalog, usesServiceAddonWorkspace, usesStoreCounter, usesVehicleJobs } from "@/lib/business-profiles";
+import { APPLIANCE_TYPE_LABELS, applianceTypeLabel, billItemLabel, billLinePresentation, jobSubjectLine, PAINT_PANEL_NAMES, profileFor, sortBillItems, usesLaborCatalog, usesServiceAddonWorkspace, usesSiteJobs, usesStoreCounter, usesVehicleJobs } from "@/lib/business-profiles";
 import { warrantyLabel } from "@/lib/warranty";
 import { billNetTotal, billStamp, billStampDateLabel, billStatusLabel, garageBillPdfTitle, latestPaymentAt } from "@/lib/bill-stamp";
 import { BillStatusSeal } from "@/components/bill-status-seal";
@@ -114,7 +114,7 @@ type Bill = {
   warranty_until?: string | null;
   service_place?: "workshop" | "on_site" | null;
   customer: { id?: number; name: string; phone?: string | null; address?: string | null } | null;
-  vehicle: { number_plate: string; chassis_number?: string | null; make?: string | null; model?: string | null; year?: number | string | null; asset_kind?: string | null; appliance_type?: string | null; appliance_type_name?: string | null; fault_description?: string | null } | null;
+  vehicle: { number_plate: string; chassis_number?: string | null; make?: string | null; model?: string | null; year?: number | string | null; asset_kind?: string | null; appliance_type?: string | null; appliance_type_name?: string | null; site_type?: "home" | "commercial" | string | null; fault_description?: string | null } | null;
   employees?: Array<{
     id: number;
     name: string;
@@ -310,6 +310,7 @@ export default function BillDetailPage() {
   const [driverNameDraft, setDriverNameDraft] = useState("");
   const [plateDraft, setPlateDraft] = useState("");
   const [applianceTypeDraft, setApplianceTypeDraft] = useState("split_ac");
+  const [siteTypeDraft, setSiteTypeDraft] = useState("home");
   const [applianceTypes, setApplianceTypes] = useState<Array<{ key: string; name: string }>>([]);
   const [faultDraft, setFaultDraft] = useState("");
   const [servicePlaceDraft, setServicePlaceDraft] = useState("workshop");
@@ -392,6 +393,9 @@ export default function BillDetailPage() {
   const isGarage = profile.type === "garage";
   const isAc = profile.type === "ac_service";
   const isAppliance = bill?.vehicle?.asset_kind === "appliance";
+  const isSite = bill?.vehicle?.asset_kind === "site";
+  const isCctv = profile.type === "cctv";
+  const isCctvInstant = isCctv && bill?.job_kind === "parts_sale";
   const isGaragePaintJob = isGarage && bill?.job_kind === "paint";
   const isPaint = isPaintShop || isGaragePaintJob;
   const isPaintPackage = isPaintShop ? bill?.job_kind === "service" : isGaragePaintJob && bill?.paint_mode === "package";
@@ -404,6 +408,7 @@ export default function BillDetailPage() {
     if (isGarage && bill?.job_kind === "parts_sale") {
       return option.value === "part" || option.value === "labor" || option.value === "discount";
     }
+    if (isCctvInstant) return option.value === "part" || option.value === "discount";
     return true;
   }).sort((a, b) => {
     if (!(isGarage && bill?.job_kind === "parts_sale")) return 0;
@@ -472,7 +477,7 @@ export default function BillDetailPage() {
       : bill?.job_kind === "parts_sale"
         ? (isPaint ? t("bill.counter_sale") : isStore ? t("bill.sale") : t("terms.Instant"))
         : (isPaint ? t("admit.panel_work") : t("bills.repair"));
-  const showJobKind = usesVehicleJobs(profile.type) || isStore;
+  const showJobKind = usesVehicleJobs(profile.type) || usesSiteJobs(profile.type) || isStore;
   const billItems = useMemo(() => sortBillItems(bill?.items ?? []), [bill?.items]);
   const lineTechnicians = (bill?.employees ?? []).map((employee) => ({
     id: employee.id,
@@ -754,6 +759,7 @@ export default function BillDetailPage() {
         setDriverPhoneDraft(result.driver_phone ?? "");
         setPlateDraft(result.vehicle?.number_plate ?? "");
         setApplianceTypeDraft(result.vehicle?.appliance_type || "split_ac");
+        setSiteTypeDraft(result.vehicle?.site_type || "home");
         setFaultDraft(result.vehicle?.fault_description ?? "");
         setServicePlaceDraft(result.service_place || "workshop");
         setChassisDraft(result.vehicle?.chassis_number ?? "");
@@ -1518,6 +1524,7 @@ export default function BillDetailPage() {
     setDriverPhoneDraft(source.driver_phone ?? "");
     setPlateDraft(source.vehicle?.number_plate ?? "");
     setApplianceTypeDraft(source.vehicle?.appliance_type || "split_ac");
+    setSiteTypeDraft(source.vehicle?.site_type || "home");
     setFaultDraft(source.vehicle?.fault_description ?? "");
     setServicePlaceDraft(source.service_place || "workshop");
     setChassisDraft(source.vehicle?.chassis_number ?? "");
@@ -1626,17 +1633,17 @@ export default function BillDetailPage() {
       switchingCustomer ? "" : removed(bill.customer?.address, addressDraft, "The customer address cannot be removed."),
       removed(bill.driver_name, driverNameDraft, "The driver name cannot be removed."),
       removed(bill.driver_phone, driverPhoneDraft, "The driver phone cannot be removed."),
-      removed(bill.vehicle.number_plate, plate, isAppliance ? "The serial cannot be removed." : "The vehicle number cannot be removed."),
-      isAppliance ? "" : removed(bill.vehicle.chassis_number, chassisDraft, "The chassis number cannot be removed."),
-      removed(bill.vehicle.make, makeDraft, "The make cannot be removed."),
-      removed(bill.vehicle.model, modelDraft, "The model cannot be removed."),
-      isAppliance ? "" : removed(bill.vehicle.year, yearDraft, "The vehicle year cannot be removed."),
-      isAppliance ? "" : removed(bill.mileage, mileageDraft, "The mileage cannot be removed."),
+      removed(bill.vehicle.number_plate, plate, isSite ? "The site name cannot be removed." : isAppliance ? "The serial cannot be removed." : "The vehicle number cannot be removed."),
+      isAppliance || isSite ? "" : removed(bill.vehicle.chassis_number, chassisDraft, "The chassis number cannot be removed."),
+      isSite ? "" : removed(bill.vehicle.make, makeDraft, "The make cannot be removed."),
+      isSite ? "" : removed(bill.vehicle.model, modelDraft, "The model cannot be removed."),
+      isAppliance || isSite ? "" : removed(bill.vehicle.year, yearDraft, "The vehicle year cannot be removed."),
+      isAppliance || isSite ? "" : removed(bill.mileage, mileageDraft, "The mileage cannot be removed."),
       showsServiceFields ? removed(bill.next_service_mileage, nextServiceMileageDraft, "The next service km cannot be removed.") : "",
       showsServiceFields && canReminders ? removed(bill.next_service_due_on, nextServiceDueDraft, "The next service date cannot be removed.") : "",
     ].find(Boolean);
     if (!plate || blocked) {
-      setError(blocked || (isAppliance ? "Enter the serial." : "Enter the vehicle number."));
+      setError(blocked || (isSite ? "Enter the site name." : isAppliance ? "Enter the serial." : "Enter the vehicle number."));
       return;
     }
     setSavingHeader(true);
@@ -1653,16 +1660,20 @@ export default function BillDetailPage() {
         make: makeDraft.trim() || null,
         model: modelDraft.trim() || null,
       };
+      if (isSite) {
+        payload.site_type = siteTypeDraft;
+        payload.fault_description = faultDraft.trim() || null;
+      }
       if (isAppliance) {
         payload.appliance_type = applianceTypeDraft;
         payload.fault_description = faultDraft.trim() || null;
         payload.service_place = servicePlaceDraft;
-      } else {
+      } else if (!isSite) {
         payload.chassis_number = chassisDraft.trim() || null;
         payload.year = yearDraft.trim() === "" ? null : Number(yearDraft);
         payload.mileage = mileageDraft === "" ? null : Number(mileageDraft);
       }
-      if (showsServiceFields && !isAppliance) {
+      if (showsServiceFields && !isAppliance && !isSite) {
         payload.next_service_mileage = nextServiceMileageDraft === "" ? null : Number(nextServiceMileageDraft);
         if (canReminders) {
           payload.next_service_due_on = nextServiceDueDraft === "" ? null : nextServiceDueDraft;
@@ -2339,10 +2350,12 @@ export default function BillDetailPage() {
                   {bill.vehicle ? (
                     <>
                       <div className="min-w-0">
-                        <p className="text-[9px] font-bold uppercase tracking-wide text-[#6f746e]">{isAppliance ? t("admit.appliance") : profile.type === "device_repair" ? t("admit.device") : t("common.vehicle")}</p>
-                        <p className="mt-0.5 text-[13px] font-semibold leading-tight tracking-wide">{isAppliance ? applianceTypeLabel(bill.vehicle.appliance_type, bill.vehicle.appliance_type_name) : bill.vehicle.number_plate}</p>
+                        <p className="text-[9px] font-bold uppercase tracking-wide text-[#6f746e]">{isSite ? t("admit.site") : isAppliance ? t("admit.appliance") : profile.type === "device_repair" ? t("admit.device") : t("common.vehicle")}</p>
+                        <p className="mt-0.5 text-[13px] font-semibold leading-tight tracking-wide">{isSite ? bill.vehicle.number_plate : isAppliance ? applianceTypeLabel(bill.vehicle.appliance_type, bill.vehicle.appliance_type_name) : bill.vehicle.number_plate}</p>
                         <p className="text-[11px] leading-tight text-[#6f746e]">
-                          {isAppliance
+                          {isSite
+                            ? (bill.vehicle.site_type === "commercial" ? t("admit.commercial") : t("admit.home"))
+                            : isAppliance
                             ? bill.vehicle.number_plate
                             : ([bill.vehicle.make, bill.vehicle.model, bill.vehicle.year].filter((part) => part != null && String(part).trim() !== "").join(" ") || "—")}
                         </p>
@@ -2352,7 +2365,13 @@ export default function BillDetailPage() {
                           </p>
                         )}
                       </div>
-                      {isAppliance ? (
+                      {isSite ? (
+                        <div className="min-w-0">
+                          <p className="text-[9px] font-bold uppercase tracking-wide text-[#6f746e]">{t("admit.recorder_brand")}</p>
+                          <p className="mt-0.5 text-[12px] font-semibold leading-tight">{[bill.vehicle.make, bill.vehicle.model].filter((part) => part != null && String(part).trim() !== "").join(" ") || "—"}</p>
+                          {bill.vehicle.fault_description && <p className="text-[11px] leading-tight text-[#6f746e]">{bill.vehicle.fault_description}</p>}
+                        </div>
+                      ) : isAppliance ? (
                         <div className="min-w-0">
                           <p className="text-[9px] font-bold uppercase tracking-wide text-[#6f746e]">{t("admit.service_place")}</p>
                           <p className="mt-0.5 text-[12px] font-semibold leading-tight">{bill.service_place === "on_site" ? t("admit.on_site") : t("admit.workshop")}</p>
@@ -2364,7 +2383,7 @@ export default function BillDetailPage() {
                         <p className="mt-0.5 break-all text-[11px] leading-tight">{bill.vehicle.chassis_number || "—"}</p>
                       </div>
                       )}
-                      {!isAppliance && (
+                      {!isAppliance && !isSite && (
                       <div className="min-w-0">
                         <p className="text-[9px] font-bold uppercase tracking-wide text-[#6f746e]">{t("bill.mileage")}</p>
                         <p className="mt-0.5 text-[12px] font-semibold leading-tight">
@@ -2385,7 +2404,7 @@ export default function BillDetailPage() {
                       <p className="mt-0.5 text-[13px] font-semibold leading-tight">
                         {isStore
                           ? (bill.notes || (bill.job_kind === "repair" ? t("bill.repair_job") : t("bill.counter_sale")))
-                          : (bill.job_kind === "parts_sale" ? t("bill.no_vehicle") : t(`terms.${profile.label}`))}
+                          : (bill.job_kind === "parts_sale" ? (isCctv ? t("bill.instant_bill") : t("bill.no_vehicle")) : t(`terms.${profile.label}`))}
                       </p>
                     </div>
                   )}
@@ -2451,7 +2470,7 @@ export default function BillDetailPage() {
                         className={headerInputClass}
                       />
                     </HeaderField>
-                    <HeaderField label={t("admit.customer_address")} className="col-span-2">
+                    <HeaderField label={isSite ? t("admit.site_address") : t("admit.customer_address")} className="col-span-2">
                       <input
                         value={customerAddressDraft}
                         onChange={(event) => {
@@ -2461,14 +2480,26 @@ export default function BillDetailPage() {
                         className={headerInputClass}
                       />
                     </HeaderField>
-                    <p className="col-span-2 mt-1 text-[10px] font-bold uppercase tracking-wide text-[#20221f] lg:col-span-4">{t("bill.driver")}</p>
+                    {!isSite && <p className="col-span-2 mt-1 text-[10px] font-bold uppercase tracking-wide text-[#20221f] lg:col-span-4">{t("bill.driver")}</p>}
+                    {!isSite && (
+                    <>
                     <HeaderField label={t("admit.driver_name")}>
                       <input value={driverNameDraft} onChange={(event) => setDriverNameDraft(event.target.value)} className={headerInputClass} />
                     </HeaderField>
                     <HeaderField label={t("admit.driver_phone")}>
                       <input type="tel" value={driverPhoneDraft} onChange={(event) => setDriverPhoneDraft(event.target.value)} className={headerInputClass} />
                     </HeaderField>
-                    <p className="col-span-2 mt-1 text-[10px] font-bold uppercase tracking-wide text-[#20221f] lg:col-span-4">{isAppliance ? t("admit.appliance") : profile.type === "device_repair" ? t("admit.device") : t("common.vehicle")}</p>
+                    </>
+                    )}
+                    <p className="col-span-2 mt-1 text-[10px] font-bold uppercase tracking-wide text-[#20221f] lg:col-span-4">{isSite ? t("admit.site") : isAppliance ? t("admit.appliance") : profile.type === "device_repair" ? t("admit.device") : t("common.vehicle")}</p>
+                    {isSite && (
+                      <HeaderField label={t("admit.site_type")}>
+                        <select value={siteTypeDraft} onChange={(event) => setSiteTypeDraft(event.target.value)} className={headerInputClass}>
+                          <option value="home">{t("admit.home")}</option>
+                          <option value="commercial">{t("admit.commercial")}</option>
+                        </select>
+                      </HeaderField>
+                    )}
                     {isAppliance && (
                       <HeaderField label={t("admit.appliance_type")}>
                         <select value={applianceTypeDraft} onChange={(event) => setApplianceTypeDraft(event.target.value)} className={headerInputClass}>
@@ -2480,32 +2511,32 @@ export default function BillDetailPage() {
                         </select>
                       </HeaderField>
                     )}
-                    <HeaderField label={isAppliance ? t("admit.serial") : profile.type === "device_repair" ? t("admit.device") : t("admit.number_plate")}>
+                    <HeaderField label={isSite ? t("admit.site_name") : isAppliance ? t("admit.serial") : profile.type === "device_repair" ? t("admit.device") : t("admit.number_plate")}>
                       <input value={plateDraft} onChange={(event) => setPlateDraft(event.target.value.toUpperCase())} className={`${headerInputClass} font-semibold uppercase tracking-wide`} />
                     </HeaderField>
-                    {!isAppliance && (
+                    {!isAppliance && !isSite && (
                       <HeaderField label={t("bill.chassis")}>
                         <input value={chassisDraft} onChange={(event) => setChassisDraft(event.target.value.toUpperCase())} className={`${headerInputClass} uppercase`} />
                       </HeaderField>
                     )}
-                    <HeaderField label={isAppliance || profile.type === "device_repair" ? t("admit.brand") : t("admit.make")}>
+                    <HeaderField label={isSite ? t("admit.recorder_brand") : isAppliance || profile.type === "device_repair" ? t("admit.brand") : t("admit.make")}>
                       <input value={makeDraft} onChange={(event) => setMakeDraft(event.target.value)} className={headerInputClass} />
                     </HeaderField>
-                    <HeaderField label={t("admit.model")}>
+                    <HeaderField label={isSite ? t("admit.recorder_model") : t("admit.model")}>
                       <input value={modelDraft} onChange={(event) => setModelDraft(event.target.value)} className={headerInputClass} />
                     </HeaderField>
-                    {!isAppliance && (
+                    {!isAppliance && !isSite && (
                       <HeaderField label={profile.type === "device_repair" ? t("admit.year_device") : t("admit.year")}>
                         <input type="number" min="1900" max={new Date().getFullYear() + 1} value={yearDraft} onChange={(event) => setYearDraft(event.target.value)} className={headerInputClass} />
                       </HeaderField>
                     )}
-                    {!isAppliance && (
+                    {!isAppliance && !isSite && (
                       <HeaderField label={t("bill.current_km")}>
                         <input type="number" min="0" step="1" value={mileageDraft} onChange={(event) => setMileageDraft(event.target.value)} className={`${headerInputClass} tabular-nums`} />
                       </HeaderField>
                     )}
-                    {isAppliance && (
-                      <HeaderField label={t("admit.fault")}>
+                    {(isAppliance || isSite) && (
+                      <HeaderField label={isSite ? t("admit.site_notes") : t("admit.fault")}>
                         <input value={faultDraft} onChange={(event) => setFaultDraft(event.target.value)} className={headerInputClass} />
                       </HeaderField>
                     )}
@@ -2517,12 +2548,12 @@ export default function BillDetailPage() {
                         </select>
                       </HeaderField>
                     )}
-                    {showsServiceFields && !isAppliance && (
+                    {showsServiceFields && !isAppliance && !isSite && (
                       <HeaderField label={t("bill.next_km")}>
                         <input type="number" min="0" step="1" value={nextServiceMileageDraft} onChange={(event) => setNextServiceMileageDraft(event.target.value)} className={`${headerInputClass} tabular-nums`} />
                       </HeaderField>
                     )}
-                    {showsServiceFields && !isAppliance && canReminders && (
+                    {showsServiceFields && !isAppliance && !isSite && canReminders && (
                       <HeaderField label={t("bill.next_due")}>
                         <input type="date" value={nextServiceDueDraft} onChange={(event) => setNextServiceDueDraft(event.target.value)} className={headerInputClass} />
                       </HeaderField>
@@ -2888,7 +2919,7 @@ export default function BillDetailPage() {
               </div>
             </Panel>
           )}
-          {canWarranty && usesVehicleJobs(profile.type) && !isGarageInstant && (
+          {canWarranty && (usesVehicleJobs(profile.type) || isSite) && !isGarageInstant && !isCctvInstant && (
             <Panel className="no-print">
               <div className="border-b border-[#d7d3c8] px-5 py-3">
                 <h2 className="font-display text-xl font-semibold uppercase">{t("warranty.job_title")}</h2>
@@ -3881,7 +3912,7 @@ export default function BillDetailPage() {
                 {canWarranty && !isGarageInstant && !isPanelComposer && activeType !== "discount" && (
                   <WarrantyFields
                     purchaseDate={bill?.admission_date}
-                    hint={usesVehicleJobs(profile.type)
+                    hint={usesVehicleJobs(profile.type) || isSite
                       ? t("warranty.line_hint_job")
                       : t("warranty.line_hint_sale")}
                   />
