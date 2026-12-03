@@ -6,7 +6,7 @@ import { ArrowRight, ClipboardPlus, Hammer, Percent, Search, Wrench, X, Zap } fr
 import { AppShell } from "@/components/app-shell";
 import { ErrorMessage, PageState, Panel, buttonClass, inputClass } from "@/components/ui";
 import { api, currentFeatures, formatDate, money } from "@/lib/api";
-import { allowsServiceJobs, jobSubjectLine, usesLaborCatalog, usesServiceAddonWorkspace, usesStoreCounter } from "@/lib/business-profiles";
+import { allowsServiceJobs, jobSubjectLine, usesLaborCatalog, usesServiceAddonWorkspace, usesSiteJobs, usesStoreCounter } from "@/lib/business-profiles";
 import { useBusinessProfile } from "@/lib/use-business-profile";
 import { billListStatus, billStatusClass, billStatusLabel, isOweInUrgent } from "@/lib/bill-stamp";
 import { BillingBranchBanner } from "@/components/branch-chip";
@@ -54,7 +54,7 @@ function billJobKindClass(bill: Bill, type: string): string {
 }
 
 function billJobKindLabel(bill: Bill, type: string, t: ReturnType<typeof useT>): string | null {
-  if (!(type === "garage" || type === "paint" || type === "ac_service" || usesStoreCounter(type))) return null;
+  if (!(type === "garage" || type === "paint" || type === "ac_service" || usesSiteJobs(type) || usesStoreCounter(type))) return null;
   if (usesStoreCounter(type)) {
     return bill.bill_number.startsWith("QCK-") ? t("bills.quick") : t("bills.sale");
   }

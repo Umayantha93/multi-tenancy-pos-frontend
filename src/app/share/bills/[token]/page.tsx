@@ -39,7 +39,7 @@ type SharedBill = {
   notes?: string | null;
   customer: { name: string; phone: string; address?: string | null } | null;
   service_place?: "workshop" | "on_site" | null;
-  vehicle: { number_plate: string; make?: string | null; model?: string | null; chassis_number?: string | null; asset_kind?: string | null; appliance_type?: string | null; appliance_type_name?: string | null; fault_description?: string | null } | null;
+  vehicle: { number_plate: string; make?: string | null; model?: string | null; chassis_number?: string | null; asset_kind?: string | null; appliance_type?: string | null; appliance_type_name?: string | null; site_type?: string | null; fault_description?: string | null } | null;
   items: Array<{
     id: number;
     type: string;
@@ -271,16 +271,24 @@ export default function SharedBillPage() {
           </div>
           {bill.vehicle && (
             <div>
-              <p className="text-[10px] font-bold uppercase text-[#6f746e]">{bill.vehicle.asset_kind === "appliance" ? t("admit.appliance") : t("common.vehicle")}</p>
+              <p className="text-[10px] font-bold uppercase text-[#6f746e]">{bill.vehicle.asset_kind === "site" ? t("admit.site") : bill.vehicle.asset_kind === "appliance" ? t("admit.appliance") : t("common.vehicle")}</p>
               <p className="mt-1 font-semibold">
-                {bill.vehicle.asset_kind === "appliance"
+                {bill.vehicle.asset_kind === "site"
+                  ? `${bill.vehicle.site_type === "commercial" ? t("admit.commercial") : t("admit.home")} · ${bill.vehicle.number_plate}`
+                  : bill.vehicle.asset_kind === "appliance"
                   ? `${applianceTypeLabel(bill.vehicle.appliance_type, bill.vehicle.appliance_type_name)} · ${bill.vehicle.number_plate}`
                   : bill.vehicle.number_plate}
               </p>
               <p className="text-sm text-[#6f746e]">
                 {[bill.vehicle.make, bill.vehicle.model].filter(Boolean).join(" ") || "—"}
               </p>
-              {bill.vehicle.asset_kind === "appliance" ? (
+              {bill.vehicle.asset_kind === "site" ? (
+                <p className="mt-2 text-sm">
+                  <span className="text-[10px] font-bold uppercase text-[#6f746e]">{t("admit.site_address")} </span>
+                  {bill.customer?.address || "—"}
+                  {bill.vehicle.fault_description ? ` · ${bill.vehicle.fault_description}` : ""}
+                </p>
+              ) : bill.vehicle.asset_kind === "appliance" ? (
                 <p className="mt-2 text-sm">
                   <span className="text-[10px] font-bold uppercase text-[#6f746e]">{t("admit.service_place")} </span>
                   {bill.service_place === "on_site" ? t("admit.on_site") : t("admit.workshop")}
