@@ -4,6 +4,7 @@ import {
   Boxes,
   CalendarDays,
   Camera,
+  Cctv,
   ClipboardList,
   Contact,
   Droplets,
@@ -267,6 +268,59 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
       billProfitsNav,
       { href: "/parts", label: "Inventory", icon: Boxes, feature: "parts_inventory" },
       { href: "/station-use", label: "Station use", icon: Droplets, feature: "station_consumables", owner: true },
+      suppliersNav,
+      ...sharedNavTail,
+    ],
+    billItemTypes: [
+      { value: "labor", label: "Labor", kind: "charge", allowQty: true },
+      { value: "part", label: "Inventory", kind: "stock" },
+      { value: "discount", label: "Discount", kind: "discount" },
+    ],
+  },
+  cctv: {
+    type: "cctv",
+    label: "CCTV shops",
+    operationsLabel: "CCTV operations",
+    billingLabel: "Job cards",
+    billingSingular: "Job card",
+    openBillsLabel: "Open job cards",
+    recentBillsTitle: "Latest job cards",
+    recentBillsHint: "Home and commercial installations, repairs, and counter sales",
+    primaryCta: { href: "/sites/admit", label: "Admit site", feature: "admit_site" },
+    quickActions: [
+      { href: "/sites/admit", label: "Admit site", feature: "admit_site" },
+      { href: "/parts-pos", label: "Instant bill", feature: "billing" },
+      { href: "/parts", label: "Find stock", feature: "parts_inventory" },
+      { href: "/balance-sheet", label: "View finance", feature: "balance_sheet" },
+    ],
+    defaultFeatures: [
+      "admit_site", "parts_inventory", "suppliers", "customers", "billing", "bill_sms", "bill_profits", "warranties",
+      "employees_management", "attendance", "payroll", "balance_sheet", "reports",
+    ],
+    moduleCatalog: [
+      { key: "admit_site", name: "Admit site", group: "Service Intake" },
+      { key: "warranties", name: "Warranties", group: "Service Intake" },
+      { key: "job_photos", name: "Job photos", group: "Service Intake" },
+      { key: "job_videos", name: "Job videos", group: "Service Intake" },
+      { key: "job_bookings", name: "Bay calendar", group: "Service Intake" },
+      { key: "job_commissions", name: "Job commission", group: "Service Intake" },
+      { key: "show_bill_technicians", name: "Technicians on the bill", group: "Service Intake" },
+      { key: "parts_inventory", name: "Cameras / stock", group: "Inventory" },
+      { key: "suppliers", name: "Suppliers", group: "Inventory" },
+      ...inventoryPlanExtras,
+      { key: "serial_inventory", name: "Serial stock", group: "Inventory" },
+      ...sharedPeopleFinance.map((m) => m.key === "billing" ? { ...m, name: "Job cards" } : m),
+    ],
+    navigation: [
+      { href: "/dashboard", label: "Overview", icon: Gauge },
+      { href: "/sites/admit", label: "Admit site", icon: Cctv, feature: "admit_site" },
+      bayCalendarNav,
+      { href: "/bills", label: "Job cards", icon: ReceiptText, feature: "billing" },
+      warrantiesNav,
+      { href: "/parts-pos", label: "Instant bill", icon: ShoppingBag, feature: "billing" },
+      billProfitsNav,
+      { href: "/parts", label: "Stock", icon: Boxes, feature: "parts_inventory" },
+      { href: "/serials", label: "Serial stock", icon: Cctv, feature: "serial_inventory" },
       suppliersNav,
       ...sharedNavTail,
     ],
@@ -699,6 +753,7 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
 export const BUSINESS_TYPE_OPTIONS: Array<{ value: BusinessType; label: string }> = [
   { value: "garage", label: "Garages" },
   { value: "ac_service", label: "A/C repair" },
+  { value: "cctv", label: "CCTV shops" },
   { value: "tyre", label: "Tyre shops" },
   { value: "device_repair", label: "Device repair" },
   { value: "paint", label: "Paint shops" },
@@ -722,6 +777,7 @@ export const PLAN_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "salon-pro", label: "Salon Pro" },
   { value: "repair-pro", label: "Repair Pro" },
   { value: "ac-pro", label: "A/C Pro" },
+  { value: "cctv-pro", label: "CCTV Pro" },
   { value: "Growth", label: "Growth" },
   { value: "Trial", label: "Trial" },
   { value: "Custom", label: "Custom" },
@@ -754,6 +810,8 @@ function matchPlan(type: BusinessType): string {
       return "repair-pro";
     case "ac_service":
       return "ac-pro";
+    case "cctv":
+      return "cctv-pro";
     case "paint":
       return "paint-pro";
     default:
@@ -766,7 +824,11 @@ export function usesVehicleJobs(type?: string | null): boolean {
 }
 
 export function usesLaborCatalog(type?: string | null): boolean {
-  return type === "garage" || type === "paint" || type === "ac_service";
+  return type === "garage" || type === "paint" || type === "ac_service" || type === "cctv";
+}
+
+export function usesSiteJobs(type?: string | null): boolean {
+  return type === "cctv";
 }
 
 export function usesServiceAddonWorkspace(type?: string | null): boolean {
@@ -808,6 +870,13 @@ export function optionalFeaturesFor(type?: string | null): FeatureKey[] {
       "free_service", "show_bill_technicians", "line_discounts", "line_vat",
       "job_board", "job_bookings", "service_reminders", "station_consumables",
       "service_ops_report", "expense_job_split", "finance_report_export", "owe_in_register", "job_progress",
+      "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp",
+    ];
+  }
+  if (type === "cctv") {
+    return [
+      "job_photos", "job_videos", "job_commissions", "show_bill_technicians",
+      "line_discounts", "line_vat", "job_bookings", "serial_inventory",
       "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp",
     ];
   }
@@ -860,10 +929,15 @@ export function jobSubjectLine(vehicle?: {
   asset_kind?: string | null;
   appliance_type?: string | null;
   appliance_type_name?: string | null;
+  site_type?: string | null;
 } | null): string {
   if (!vehicle?.number_plate) return "—";
   if (vehicle.asset_kind === "appliance") {
     return `${applianceTypeLabel(vehicle.appliance_type, vehicle.appliance_type_name)} · ${vehicle.number_plate}`;
+  }
+  if (vehicle.asset_kind === "site") {
+    const kind = vehicle.site_type === "commercial" ? "Commercial" : "Home";
+    return `${kind} · ${vehicle.number_plate}`;
   }
   return vehicle.number_plate;
 }

@@ -57,6 +57,7 @@ export type FeatureKey =
   | "admit_paint"
   | "admit_photos"
   | "admit_appliance"
+  | "admit_site"
   | "job_board"
   | "job_bookings"
   | "service_reminders"
@@ -101,7 +102,7 @@ export type FeatureKey =
   | "line_discounts"
   | "line_vat";
 
-export type BusinessType = "garage" | "tyre" | "device_repair" | "ac_service" | "paint" | "photography" | "clothing" | "salon" | "cottage" | "store" | "mobile_shop";
+export type BusinessType = "garage" | "tyre" | "device_repair" | "ac_service" | "cctv" | "paint" | "photography" | "clothing" | "salon" | "cottage" | "store" | "mobile_shop";
 
 export type PhoneEntry = { label?: string; number: string };
 
