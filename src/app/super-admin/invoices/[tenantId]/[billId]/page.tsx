@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Lock, RotateCcw, Trash2 } from "lucide-react";
 import { PlatformShell } from "@/components/platform-shell";
@@ -43,6 +43,29 @@ type Bill = {
   payments: Array<{ id: number; amount: string; method: string; paid_at: string; reference?: string | null }>;
 };
 type Part = { id: number; name: string; price: string; stock_qty: number; sku?: string | null; brand?: string };
+type LineDraft = { description: string; quantity: string; unit_price: string };
+
+function lineDraft(item: { description: string; quantity: string; unit_price: string }): LineDraft {
+  return {
+    description: item.description ?? "",
+    quantity: String(Number(item.quantity)),
+    unit_price: item.unit_price ?? "",
+  };
+}
+
+function lineDirty(item: { description: string; quantity: string; unit_price: string }, draft: LineDraft) {
+  return draft.description !== (item.description ?? "")
+    || Number(draft.quantity) !== Number(item.quantity)
+    || Number(draft.unit_price) !== Number(item.unit_price);
+}
+
+function linePayload(draft: LineDraft): { description: string; quantity: number; unit_price: number } | string {
+  const quantity = Number(draft.quantity);
+  const unitPrice = Number(draft.unit_price);
+  if (draft.quantity.trim() === "" || !Number.isFinite(quantity) || quantity <= 0) return "Enter a quantity greater than 0.";
+  if (draft.unit_price.trim() === "" || !Number.isFinite(unitPrice) || unitPrice < 0) return "Enter a valid rate.";
+  return { description: draft.description, quantity, unit_price: unitPrice };
+}
 
 function statusClass(status: string) {
   return billStatusClass(status);
@@ -68,7 +91,11 @@ export default function SuperAdminInvoiceDetailPage() {
   const [selectedPartId, setSelectedPartId] = useState("");
   const [partQuery, setPartQuery] = useState("");
   const [confirm, setConfirm] = useState<"reopen" | "close" | "delete" | null>(null);
-  const [drafts, setDrafts] = useState<Record<number, { description: string; quantity: string; unit_price: string }>>({});
+  const [drafts, setDrafts] = useState<Record<number, LineDraft>>({});
+  const draftsRef = useRef(drafts);
+  const billRef = useRef(bill);
+  const saveQueue = useRef(Promise.resolve());
+  billRef.current = bill;
 
   const profile = profileFor(tenant?.business_type);
   const itemTypes = profile.billItemTypes;
@@ -84,14 +111,9 @@ export default function SuperAdminInvoiceDetailPage() {
         setInternalNotes(result.internal_notes ?? "");
         setMileage(result.mileage != null && result.mileage !== "" ? String(result.mileage) : "");
         setNextServiceMileage(result.next_service_mileage != null && result.next_service_mileage !== "" ? String(result.next_service_mileage) : "");
-        setDrafts(
-          Object.fromEntries(
-            result.items.map((item) => [
-              item.id,
-              { description: item.description, quantity: String(Number(item.quantity)), unit_price: item.unit_price },
-            ]),
-          ),
-        );
+        const nextDrafts = Object.fromEntries(result.items.map((item) => [item.id, lineDraft(item)]));
+        draftsRef.current = nextDrafts;
+        setDrafts(nextDrafts);
       })
       .catch((caught) => setError(caught.message));
   }, [tenantId, billId]);
@@ -121,37 +143,87 @@ export default function SuperAdminInvoiceDetailPage() {
     return () => clearTimeout(timer);
   }, [isStockType, partQuery, tenantId]);
 
-  async function run(path: string, options: RequestInit, success: string) {
+  function rememberBill(result: Bill) {
+    setBill(result);
+    billRef.current = result;
+    setNotes(result.notes ?? "");
+    setInternalNotes(result.internal_notes ?? "");
+    setMileage(result.mileage != null && result.mileage !== "" ? String(result.mileage) : "");
+    setNextServiceMileage(result.next_service_mileage != null && result.next_service_mileage !== "" ? String(result.next_service_mileage) : "");
+    const nextDrafts: Record<number, LineDraft> = {};
+    for (const item of result.items) {
+      const local = draftsRef.current[item.id];
+      nextDrafts[item.id] = local && lineDirty(item, local) ? local : lineDraft(item);
+    }
+    draftsRef.current = nextDrafts;
+    setDrafts(nextDrafts);
+  }
+
+  function updateDraft(itemId: number, patch: Partial<LineDraft>, base: LineDraft) {
+    const next = { ...draftsRef.current, [itemId]: { ...(draftsRef.current[itemId] ?? base), ...patch } };
+    draftsRef.current = next;
+    setDrafts(next);
+  }
+
+  async function run(path: string, options: RequestInit, success: string, skipFlush = false): Promise<boolean> {
+    if (!skipFlush) {
+      const flushed = await flushDirtyLines();
+      if (!flushed) return false;
+    }
     setBusy(true);
     setError("");
     setNotice("");
     try {
       const result = await api<Bill | { message: string }>(path, options);
-      if ("bill_number" in result) {
-        setBill(result);
-        setNotes(result.notes ?? "");
-        setInternalNotes(result.internal_notes ?? "");
-        setMileage(result.mileage != null && result.mileage !== "" ? String(result.mileage) : "");
-        setNextServiceMileage(result.next_service_mileage != null && result.next_service_mileage !== "" ? String(result.next_service_mileage) : "");
-        setDrafts(
-          Object.fromEntries(
-            result.items.map((item) => [
-              item.id,
-              { description: item.description, quantity: String(Number(item.quantity)), unit_price: item.unit_price },
-            ]),
-          ),
-        );
-      }
+      if ("bill_number" in result) rememberBill(result);
       setNotice(success);
       setConfirm(null);
       if (!("bill_number" in result)) {
         router.replace(`/super-admin/invoices?tenant=${tenantId}`);
       }
+      return true;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Request failed.");
+      return false;
     } finally {
       setBusy(false);
     }
+  }
+
+  function enqueue(task: () => Promise<boolean>) {
+    const result = saveQueue.current.then(task, task);
+    saveQueue.current = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
+  async function persistLine(itemId: number) {
+    const draft = draftsRef.current[itemId];
+    if (!draft) return true;
+    const item = billRef.current?.items.find((row) => row.id === itemId);
+    if (item && !lineDirty(item, draft)) return true;
+    const payload = linePayload(draft);
+    if (typeof payload === "string") {
+      setError(payload);
+      return false;
+    }
+    return run(
+      `/super-admin/tenants/${tenantId}/bills/${billId}/items/${itemId}`,
+      { method: "PUT", body: JSON.stringify(payload) },
+      "Line updated.",
+      true,
+    );
+  }
+
+  async function flushDirtyLines() {
+    const current = billRef.current;
+    if (!current) return true;
+    for (const item of current.items) {
+      const draft = draftsRef.current[item.id];
+      if (!draft || !lineDirty(item, draft)) continue;
+      const saved = await enqueue(() => persistLine(item.id));
+      if (!saved) return false;
+    }
+    return true;
   }
 
   async function saveNotes(event: FormEvent) {
@@ -168,14 +240,8 @@ export default function SuperAdminInvoiceDetailPage() {
     );
   }
 
-  async function saveItem(itemId: number) {
-    const draft = drafts[itemId];
-    if (!draft) return;
-    await run(
-      `/super-admin/tenants/${tenantId}/bills/${billId}/items/${itemId}`,
-      { method: "PUT", body: JSON.stringify(draft) },
-      "Line updated.",
-    );
+  function saveItem(itemId: number) {
+    return enqueue(() => persistLine(itemId));
   }
 
   async function addItem(event: FormEvent<HTMLFormElement>) {
@@ -341,17 +407,21 @@ export default function SuperAdminInvoiceDetailPage() {
                 </thead>
                 <tbody>
                   {billItems.map((item) => {
-                    const draft = drafts[item.id] ?? {
-                      description: item.description,
-                      quantity: String(Number(item.quantity)),
-                      unit_price: item.unit_price,
+                    const draft = drafts[item.id] ?? lineDraft(item);
+                    const saveOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        void saveItem(item.id);
+                      }
                     };
                     return (
                       <tr key={item.id} className="border-t border-[#e2ded4] align-top">
                         <td className="px-4 py-2">
                           <input
                             value={draft.description}
-                            onChange={(event) => setDrafts((current) => ({ ...current, [item.id]: { ...draft, description: event.target.value } }))}
+                            onChange={(event) => updateDraft(item.id, { description: event.target.value }, draft)}
+                            onBlur={() => void saveItem(item.id)}
+                            onKeyDown={saveOnEnter}
                             className={inputClass}
                           />
                         </td>
@@ -362,7 +432,9 @@ export default function SuperAdminInvoiceDetailPage() {
                             min="0.01"
                             step="0.01"
                             value={draft.quantity}
-                            onChange={(event) => setDrafts((current) => ({ ...current, [item.id]: { ...draft, quantity: event.target.value } }))}
+                            onChange={(event) => updateDraft(item.id, { quantity: event.target.value }, draft)}
+                            onBlur={() => void saveItem(item.id)}
+                            onKeyDown={saveOnEnter}
                             className={`${inputClass} w-20 text-right`}
                           />
                         </td>
@@ -372,7 +444,9 @@ export default function SuperAdminInvoiceDetailPage() {
                             min="0"
                             step="0.01"
                             value={draft.unit_price}
-                            onChange={(event) => setDrafts((current) => ({ ...current, [item.id]: { ...draft, unit_price: event.target.value } }))}
+                            onChange={(event) => updateDraft(item.id, { unit_price: event.target.value }, draft)}
+                            onBlur={() => void saveItem(item.id)}
+                            onKeyDown={saveOnEnter}
                             className={`${inputClass} w-28 text-right`}
                             disabled={item.type === "customer_part"}
                           />

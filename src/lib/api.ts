@@ -79,6 +79,7 @@ export type FeatureKey =
   | "employees_management"
   | "attendance"
   | "reports"
+  | "sold_inventory_report"
   | "photo_bookings"
   | "photo_packages"
   | "retail_pos"
@@ -98,6 +99,7 @@ export type FeatureKey =
   | "job_progress"
   | "job_commissions"
   | "free_service"
+  | "comeback_repair"
   | "show_bill_technicians"
   | "line_discounts"
   | "line_vat";
