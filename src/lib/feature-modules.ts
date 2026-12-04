@@ -40,6 +40,7 @@ const FALLBACK_GROUP: Record<string, string> = {
   job_videos: "Service Intake",
   job_commissions: "Service Intake",
   free_service: "Service Intake",
+  comeback_repair: "Service Intake",
   show_bill_technicians: "Service Intake",
   line_discounts: "Service Intake",
   line_vat: "Service Intake",
@@ -58,6 +59,7 @@ const FALLBACK_GROUP: Record<string, string> = {
   balance_sheet: "Finance",
   cash_up: "Finance",
   reports: "Finance",
+  sold_inventory_report: "Finance",
   service_ops_report: "Finance",
   expense_job_split: "Finance",
   finance_report_export: "Finance",
@@ -80,6 +82,7 @@ export const FEATURE_PARENTS: Record<string, string> = {
   service_reminders: "billing",
   job_commissions: "billing",
   free_service: "billing",
+  comeback_repair: "billing",
   show_bill_technicians: "billing",
   line_discounts: "billing",
   line_vat: "billing",
@@ -91,6 +94,7 @@ export const FEATURE_PARENTS: Record<string, string> = {
   expense_job_split: "balance_sheet",
   finance_report_export: "balance_sheet",
   owe_in_register: "balance_sheet",
+  sold_inventory_report: "reports",
 };
 
 /** Full catalog fallback — prefer profileFor(type).moduleCatalog when type is known. */
