@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, ClipboardPlus, Hammer, Percent, Search, Wrench, X, Zap } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ErrorMessage, PageState, Panel, buttonClass, inputClass } from "@/components/ui";
@@ -21,7 +21,50 @@ type BillPage = {
 };
 
 const PAGE_SIZE = 15;
+const PAGE_NUMBER_WINDOW = 10;
+const LIST_STATE_KEY = "pos-job-cards-list";
 const BILL_STATUSES = ["open", "partially_paid", "paid", "owe_in", "closed", "cheque"] as const;
+
+type ListState = {
+  page: number;
+  search: string;
+  status: string;
+  closedKind: string;
+  dateFrom: string;
+  dateTo: string;
+  subject: string;
+};
+
+function emptyListState(): ListState {
+  return { page: 1, search: "", status: "", closedKind: "", dateFrom: "", dateTo: "", subject: "" };
+}
+
+function readListState(): ListState {
+  const empty = emptyListState();
+  try {
+    const raw = sessionStorage.getItem(LIST_STATE_KEY);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<ListState>;
+    const page = Number(parsed.page);
+    return {
+      page: Number.isFinite(page) && page > 0 ? Math.floor(page) : 1,
+      search: typeof parsed.search === "string" ? parsed.search : "",
+      status: typeof parsed.status === "string" ? parsed.status : "",
+      closedKind: typeof parsed.closedKind === "string" ? parsed.closedKind : "",
+      dateFrom: typeof parsed.dateFrom === "string" ? parsed.dateFrom : "",
+      dateTo: typeof parsed.dateTo === "string" ? parsed.dateTo : "",
+      subject: typeof parsed.subject === "string" ? parsed.subject : "",
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function pageNumbers(page: number, lastPage: number) {
+  const start = Math.floor((page - 1) / PAGE_NUMBER_WINDOW) * PAGE_NUMBER_WINDOW + 1;
+  const end = Math.min(lastPage, start + PAGE_NUMBER_WINDOW - 1);
+  return Array.from({ length: Math.max(0, end - start + 1) }, (_, index) => start + index);
+}
 
 type Bill = {
   id: number;
@@ -76,8 +119,12 @@ export default function BillsPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [subject, setSubject] = useState("");
+  const [hydrated, setHydrated] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const pendingPage = useRef(1);
+  const seenFilters = useRef<string | null>(null);
+  const currentPageRef = useRef(1);
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickSaving, setQuickSaving] = useState(false);
   const [payNow, setPayNow] = useState(true);
@@ -86,6 +133,32 @@ export default function BillsPage() {
   const router = useRouter();
   const isStore = usesStoreCounter(profile.type);
   const rangeInvalid = Boolean(dateFrom && dateTo && dateFrom > dateTo);
+  const userFilters = `${search}\0${status}\0${closedKind}\0${dateFrom}\0${dateTo}\0${subject}`;
+
+  useEffect(() => {
+    const saved = readListState();
+    pendingPage.current = saved.page;
+    currentPageRef.current = saved.page;
+    setSearch(saved.search);
+    setStatus(saved.status);
+    setClosedKind(saved.closedKind);
+    setDateFrom(saved.dateFrom);
+    setDateTo(saved.dateTo);
+    setSubject(saved.subject);
+    setPage(saved.page);
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    currentPageRef.current = page;
+  }, [page]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    sessionStorage.setItem(LIST_STATE_KEY, JSON.stringify({
+      page, search, status, closedKind, dateFrom, dateTo, subject,
+    }));
+  }, [hydrated, page, search, status, closedKind, dateFrom, dateTo, subject]);
 
   const loadBills = useCallback((pageNum: number) => {
     if (rangeInvalid) {
@@ -119,9 +192,18 @@ export default function BillsPage() {
   }, [search, status, closedKind, dateFrom, dateTo, subject, rangeInvalid, profile.type, t]);
 
   useEffect(() => {
-    const timer = setTimeout(() => loadBills(1), 250);
+    if (!hydrated) return;
+    const filtersChanged = seenFilters.current !== null && seenFilters.current !== userFilters;
+    seenFilters.current = userFilters;
+    const pageNum = filtersChanged ? 1 : (pendingPage.current || currentPageRef.current || 1);
+    pendingPage.current = 0;
+    if (filtersChanged) currentPageRef.current = 1;
+    const timer = setTimeout(() => {
+      if (filtersChanged) setPage(1);
+      loadBills(pageNum);
+    }, 250);
     return () => clearTimeout(timer);
-  }, [loadBills]);
+  }, [hydrated, userFilters, loadBills]);
 
   function clearDates() {
     setDateFrom("");
@@ -214,9 +296,19 @@ export default function BillsPage() {
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              className={`${inputClass} pl-8`}
+              className={`${inputClass} pl-8 ${search ? "pr-8" : ""}`}
               placeholder={isStore ? t("bills.search_store") : t("bills.search_other", { kind: t(`terms.${profile.billingSingular}`).toLowerCase() })}
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label={t("common.clear")}
+                className="absolute right-1.5 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center text-[#6f746e] hover:text-[#20221f]"
+              >
+                <X size={14} />
+              </button>
+            )}
           </span>
         </label>
         {profile.type === "ac_service" && (
@@ -409,21 +501,33 @@ export default function BillsPage() {
           </div>
         </Panel>
         {lastPage > 1 && (
-          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
             <button
               type="button"
               disabled={page <= 1 || loading}
               onClick={() => loadBills(page - 1)}
-              className="h-8 border border-[#c9c5b9] bg-white px-3 text-[11px] font-semibold disabled:opacity-40"
+              className="inline-flex h-7 items-center border border-[#c9c5b9] bg-white px-2.5 text-[10px] font-bold uppercase tracking-wide disabled:opacity-40"
             >
               {t("common.previous")}
             </button>
-            <span className="text-xs text-[#6f746e]">{t("common.page_of", { page, last: lastPage })}</span>
+            {pageNumbers(page, lastPage).map((number) => (
+              <button
+                key={number}
+                type="button"
+                disabled={loading}
+                onClick={() => loadBills(number)}
+                className={`inline-flex h-7 w-7 items-center justify-center border text-[11px] font-semibold disabled:opacity-40 ${
+                  number === page ? "border-[#20221f] bg-[#20221f] text-white" : "border-[#c9c5b9] bg-white hover:bg-[#f7f5ef]"
+                }`}
+              >
+                {number}
+              </button>
+            ))}
             <button
               type="button"
               disabled={page >= lastPage || loading}
               onClick={() => loadBills(page + 1)}
-              className="h-8 border border-[#c9c5b9] bg-white px-3 text-[11px] font-semibold disabled:opacity-40"
+              className="inline-flex h-7 items-center border border-[#c9c5b9] bg-white px-2.5 text-[10px] font-bold uppercase tracking-wide disabled:opacity-40"
             >
               {t("common.next")}
             </button>
