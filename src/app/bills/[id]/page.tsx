@@ -87,6 +87,7 @@ type Bill = {
   service_vehicle_class?: { id: number; name: string } | null;
   hide_amounts?: boolean;
   is_free?: boolean;
+  is_comeback?: boolean;
   free_reason?: string | null;
   owe_in_due_date?: string | null;
   subtotal: string;
@@ -211,8 +212,8 @@ function roundMoney(value: number) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
-function lineNetRefund(item: { type: string; is_free?: boolean; line_total: string }, items: Array<{ type: string; is_free?: boolean; line_total: string }>, bill: { is_free?: boolean; vat_amount?: string | number | null; sscl_amount?: string | number | null }) {
-  if (item.is_free || !REFUND_CHARGE_TYPES.includes(item.type)) return 0;
+function lineNetRefund(item: { type: string; is_free?: boolean; line_total: string }, items: Array<{ type: string; is_free?: boolean; line_total: string }>, bill: { is_free?: boolean; is_comeback?: boolean; vat_amount?: string | number | null; sscl_amount?: string | number | null }) {
+  if (item.is_free || bill.is_comeback || !REFUND_CHARGE_TYPES.includes(item.type)) return 0;
   const charges = items
     .filter((row) => REFUND_CHARGE_TYPES.includes(row.type) && !row.is_free)
     .reduce((sum, row) => sum + Number(row.line_total), 0);
@@ -221,7 +222,7 @@ function lineNetRefund(item: { type: string; is_free?: boolean; line_total: stri
     .filter((row) => row.type === "discount")
     .reduce((sum, row) => sum + Number(row.line_total), 0);
   const taxable = Math.max(0, charges - discounts);
-  const net = bill.is_free ? 0 : taxable + Number(bill.vat_amount || 0) + Number(bill.sscl_amount || 0);
+  const net = bill.is_free || bill.is_comeback ? 0 : taxable + Number(bill.vat_amount || 0) + Number(bill.sscl_amount || 0);
   return roundMoney((Number(item.line_total) / charges) * net);
 }
 
@@ -355,6 +356,7 @@ export default function BillDetailPage() {
   const [savingWarranty, setSavingWarranty] = useState(false);
   const [savingJobWarranty, setSavingJobWarranty] = useState(false);
   const [savingFreeId, setSavingFreeId] = useState<number | null>(null);
+  const [savingComeback, setSavingComeback] = useState(false);
   const [printWithLogo, setPrintWithLogo] = useState(true);
   const [printThermal, setPrintThermal] = useState(false);
   const canSendSms = features.includes("bill_sms");
@@ -373,6 +375,7 @@ export default function BillDetailPage() {
   };
   const canShowTechnicians = features.includes("show_bill_technicians");
   const canFreeService = features.includes("free_service");
+  const canComeback = features.includes("comeback_repair");
   const canLineDiscount = features.includes("line_discounts");
   const canLineVat = features.includes("line_vat");
   const itemColumnCount = 5 + (canLineVat ? 1 : 0) + (canLineDiscount ? 1 : 0);
@@ -523,7 +526,7 @@ export default function BillDetailPage() {
   const owePaneBillId = useRef<number | null>(null);
   const chargeableLines = (bill?.items ?? []).filter((item) => !["discount", "advance", "customer_part"].includes(item.type));
   const allLinesFree = chargeableLines.some((item) => item.is_free) && chargeableLines.every((item) => item.is_free || Number(item.line_total) <= 0);
-  const isPaid = Boolean(bill && Number(bill.balance_due) <= 0 && (Number(bill.amount_paid) > 0 || bill.is_free || allLinesFree));
+  const isPaid = Boolean(bill && Number(bill.balance_due) <= 0 && (Number(bill.amount_paid) > 0 || bill.is_free || bill.is_comeback || allLinesFree));
   const amountRefunded = Number(bill?.amount_refunded ?? 0);
   const canRefund = Boolean(isClosed && Number(bill?.amount_paid ?? 0) - amountRefunded > 0.00001);
   const hasPendingCheque = Boolean(bill?.has_pending_cheque);
@@ -736,6 +739,23 @@ export default function BillDetailPage() {
       setBill({ ...bill, hide_amounts: updated.hide_amounts });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("bill.err_repair_note"));
+    }
+  }
+
+  async function toggleComeback(next: boolean) {
+    if (!bill || bill.status === "closed") return;
+    setSavingComeback(true);
+    setError("");
+    try {
+      const updated = await api<Bill>(`/bills/${bill.id}/comeback`, {
+        method: "PUT",
+        body: JSON.stringify({ is_comeback: next }),
+      });
+      setBill(updated);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t("bill.comeback_failed"));
+    } finally {
+      setSavingComeback(false);
     }
   }
 
@@ -1870,6 +1890,21 @@ export default function BillDetailPage() {
               {bill.hide_amounts ? t("bill.repair_note") : t("bill.hide_amounts")}
             </button>
           )}
+          {canComeback && (
+            <label
+              className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border px-2.5 text-[11px] font-bold uppercase ${bill.is_comeback ? "border-[#b84837] bg-[#b84837] text-white" : "border-[#c9c5b9] bg-white"} ${isClosed || savingComeback || Number(bill.amount_paid) > 0 ? "cursor-not-allowed opacity-70" : ""}`}
+              title={t("bill.comeback_title")}
+            >
+              <input
+                type="checkbox"
+                checked={Boolean(bill.is_comeback)}
+                disabled={isClosed || savingComeback || Number(bill.amount_paid) > 0}
+                onChange={(event) => void toggleComeback(event.target.checked)}
+                className="size-3.5 accent-[#b84837]"
+              />
+              {t("bill.comeback")}
+            </label>
+          )}
           {canSendSms && (
             <button
               type="button"
@@ -2276,6 +2311,9 @@ export default function BillDetailPage() {
                   <p className="mt-0.5 text-xs font-semibold text-[#20221f]">{bill.bill_number}</p>
                   {bill.is_free && (
                     <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wide text-[#167c73]">{t("bill.free")}</p>
+                  )}
+                  {bill.is_comeback && (
+                    <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wide text-[#b84837]">{t("bill.comeback_badge")}</p>
                   )}
                   <p className="bill-print-date text-[10px] font-semibold text-[#20221f] print:text-[9px]">
                     {bill.job_kind === "parts_sale" ? (
@@ -4012,6 +4050,12 @@ export default function BillDetailPage() {
                 <div className="flex justify-between gap-6 text-[#167c73]">
                   <span>{t("bill.free_service")}</span>
                   <strong className="uppercase">{t("bill.free")}</strong>
+                </div>
+              )}
+              {bill.is_comeback && (
+                <div className="flex justify-between gap-6 text-[#b84837]">
+                  <span>{t("bill.comeback_repair")}</span>
+                  <strong className="uppercase">{t("bill.comeback_expense")}</strong>
                 </div>
               )}
               <div className={`flex justify-between gap-6 ${Number(bill.total_deductions) > 0 ? "rounded-sm bg-[#e7f4f2] px-2 py-1.5 text-[#167c73]" : ""}`}>

@@ -16,6 +16,7 @@ type SharedBill = {
   admission_date: string | null;
   status: string;
   is_free?: boolean;
+  is_comeback?: boolean;
   free_reason?: string | null;
   hide_amounts?: boolean;
   subtotal: string | null;
@@ -238,6 +239,7 @@ export default function SharedBillPage() {
                 )}
                 <p className="mt-1 text-sm text-[#6f746e]">{bill.bill_number}</p>
                 {bill.is_free && <p className="mt-1 text-xs font-bold uppercase tracking-wide text-[#167c73]">{t("bill.free")}</p>}
+                {bill.is_comeback && <p className="mt-1 text-xs font-bold uppercase tracking-wide text-[#b84837]">{t("bill.comeback_badge")}</p>}
                 <p className="mt-1 text-sm text-[#6f746e]">{t("print.date", { date: formatDate(bill.admission_date) })}</p>
                 <div className="mt-1.5 space-y-0.5 text-sm print:text-xs">
                   {(bill.branch?.address || bill.tenant?.address) && <p>{bill.branch?.address || bill.tenant?.address}</p>}
@@ -393,6 +395,12 @@ export default function SharedBillPage() {
             <span className="text-[#6f746e]">{t("common.subtotal")}</span>
             <strong className="tabular-nums">{money(bill.subtotal ?? 0)}</strong>
           </div>
+          {bill.is_comeback && (
+            <div className="flex justify-between text-[#b84837]">
+              <span>{t("bill.comeback_repair")}</span>
+              <strong className="uppercase">{t("bill.comeback_expense")}</strong>
+            </div>
+          )}
           {Number(bill.total_deductions) > 0 && (
             <div className="bill-discount-row -mx-2 flex justify-between rounded-sm bg-[#e7f4f2] px-2 py-1.5 text-[#167c73]">
               <span>{t("bill.deductions")}</span>

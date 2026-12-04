@@ -80,6 +80,7 @@ const sharedPeopleFinance: Array<{ key: FeatureKey; name: string; group: string 
   { key: "balance_sheet", name: "Finance", group: "Finance" },
   { key: "cash_up", name: "Day-end cash-up", group: "Finance" },
   { key: "reports", name: "Reports", group: "Finance" },
+  { key: "sold_inventory_report", name: "Sold inventory report", group: "Finance" },
 ];
 
 const inventoryPlanExtras: Array<{ key: FeatureKey; name: string; group: string }> = [
@@ -182,6 +183,7 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
       { key: "service_reminders", name: "Next-service reminders", group: "Service Intake" },
       { key: "job_commissions", name: "Job commission", group: "Service Intake" },
       { key: "free_service", name: "Free service", group: "Service Intake" },
+      { key: "comeback_repair", name: "Comeback repair", group: "Service Intake" },
       { key: "show_bill_technicians", name: "Technicians on the bill", group: "Service Intake" },
       { key: "service_ops_report", name: "Service operations report", group: "Finance" },
       { key: "expense_job_split", name: "Repair / service expenses", group: "Finance" },
@@ -249,6 +251,7 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
       { key: "service_reminders", name: "Next-service reminders", group: "Service Intake" },
       { key: "job_commissions", name: "Job commission", group: "Service Intake" },
       { key: "free_service", name: "Free service", group: "Service Intake" },
+      { key: "comeback_repair", name: "Comeback repair", group: "Service Intake" },
       { key: "show_bill_technicians", name: "Technicians on the bill", group: "Service Intake" },
       { key: "service_ops_report", name: "Service operations report", group: "Finance" },
       { key: "expense_job_split", name: "Repair / service expenses", group: "Finance" },
@@ -305,6 +308,7 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
       { key: "job_bookings", name: "Bay calendar", group: "Service Intake" },
       { key: "job_commissions", name: "Job commission", group: "Service Intake" },
       { key: "show_bill_technicians", name: "Technicians on the bill", group: "Service Intake" },
+      { key: "comeback_repair", name: "Comeback repair", group: "Service Intake" },
       { key: "parts_inventory", name: "Cameras / stock", group: "Inventory" },
       { key: "suppliers", name: "Suppliers", group: "Inventory" },
       ...inventoryPlanExtras,
@@ -353,6 +357,7 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
     moduleCatalog: [
       { key: "admit_vehicle", name: "Admit vehicle", group: "Service Intake" },
       { key: "warranties", name: "Warranties", group: "Service Intake" },
+      { key: "comeback_repair", name: "Comeback repair", group: "Service Intake" },
       { key: "parts_inventory", name: "Color stock", group: "Inventory" },
       { key: "suppliers", name: "Suppliers", group: "Inventory" },
       ...inventoryPlanExtras,
@@ -630,6 +635,7 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
     moduleCatalog: [
       { key: "admit_vehicle", name: "Admit vehicle", group: "Service Intake" },
       { key: "warranties", name: "Warranties", group: "Service Intake" },
+      { key: "comeback_repair", name: "Comeback repair", group: "Service Intake" },
       { key: "parts_inventory", name: "Tyres / parts", group: "Inventory" },
       { key: "suppliers", name: "Suppliers", group: "Inventory" },
       ...inventoryPlanExtras,
@@ -677,6 +683,7 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
     moduleCatalog: [
       { key: "admit_vehicle", name: "Admit device", group: "Service Intake" },
       { key: "warranties", name: "Warranties", group: "Service Intake" },
+      { key: "comeback_repair", name: "Comeback repair", group: "Service Intake" },
       { key: "parts_inventory", name: "Spares", group: "Inventory" },
       { key: "suppliers", name: "Suppliers", group: "Inventory" },
       ...inventoryPlanExtras,
@@ -849,39 +856,39 @@ export function usesDeviceJobs(type?: string | null): boolean {
 }
 
 export function optionalFeaturesFor(type?: string | null): FeatureKey[] {
-  if (type === "store") return ["repair_bills", "warranties", "purchase_orders", "part_fitment", "serial_inventory", "bill_whatsapp", "line_discounts", "line_vat"];
-  if (type === "mobile_shop") return ["purchase_orders", "part_fitment", "serial_inventory", "bill_whatsapp", "line_discounts", "line_vat"];
+  if (type === "store") return ["repair_bills", "warranties", "purchase_orders", "part_fitment", "serial_inventory", "bill_whatsapp", "line_discounts", "line_vat", "sold_inventory_report"];
+  if (type === "mobile_shop") return ["purchase_orders", "part_fitment", "serial_inventory", "bill_whatsapp", "line_discounts", "line_vat", "sold_inventory_report"];
   if (type === "garage") {
     return [
       "owner_bill_sms", "service_ops_report", "job_photos", "job_videos", "job_commissions",
-      "free_service", "show_bill_technicians", "line_discounts", "line_vat",
+      "free_service", "comeback_repair", "show_bill_technicians", "line_discounts", "line_vat",
       "admit_combined", "admit_paint", "admit_photos",
       "job_board", "job_bookings", "service_reminders",
       "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "station_consumables",
-      "expense_job_split", "finance_report_export", "owe_in_register", "job_progress",
+      "expense_job_split", "finance_report_export", "owe_in_register", "job_progress", "sold_inventory_report",
     ];
   }
-  if (type === "tyre") return ["job_bookings", "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "line_discounts", "line_vat"];
-  if (type === "paint") return ["job_progress", "job_bookings", "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "line_discounts", "line_vat"];
-  if (type === "device_repair") return ["job_bookings", "purchase_orders", "part_fitment", "serial_inventory", "cash_up", "bill_whatsapp", "line_discounts", "line_vat"];
+  if (type === "tyre") return ["comeback_repair", "sold_inventory_report", "job_bookings", "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "line_discounts", "line_vat"];
+  if (type === "paint") return ["comeback_repair", "sold_inventory_report", "job_progress", "job_bookings", "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "line_discounts", "line_vat"];
+  if (type === "device_repair") return ["comeback_repair", "sold_inventory_report", "job_bookings", "purchase_orders", "part_fitment", "serial_inventory", "cash_up", "bill_whatsapp", "line_discounts", "line_vat"];
   if (type === "ac_service") {
     return [
       "job_photos", "job_videos", "job_commissions",
-      "free_service", "show_bill_technicians", "line_discounts", "line_vat",
+      "free_service", "comeback_repair", "show_bill_technicians", "line_discounts", "line_vat",
       "job_board", "job_bookings", "service_reminders", "station_consumables",
-      "service_ops_report", "expense_job_split", "finance_report_export", "owe_in_register", "job_progress",
+      "service_ops_report", "expense_job_split", "finance_report_export", "owe_in_register", "job_progress", "sold_inventory_report",
       "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp",
     ];
   }
   if (type === "cctv") {
     return [
-      "job_photos", "job_videos", "job_commissions", "show_bill_technicians",
-      "line_discounts", "line_vat", "job_bookings", "serial_inventory",
+      "job_photos", "job_videos", "job_commissions", "show_bill_technicians", "comeback_repair",
+      "line_discounts", "line_vat", "job_bookings", "serial_inventory", "sold_inventory_report",
       "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp",
     ];
   }
-  if (type === "clothing") return ["customer_display", "cash_up", "bill_whatsapp", "line_discounts", "line_vat"];
-  return ["cash_up", "bill_whatsapp", "line_discounts", "line_vat"];
+  if (type === "clothing") return ["customer_display", "cash_up", "bill_whatsapp", "line_discounts", "line_vat", "sold_inventory_report"];
+  return ["cash_up", "bill_whatsapp", "line_discounts", "line_vat", "sold_inventory_report"];
 }
 
 export function allowsPaintJobs(type?: string | null, features: string[] = []): boolean {

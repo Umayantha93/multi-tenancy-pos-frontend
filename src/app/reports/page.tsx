@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowRight, Search } from "lucide-react";
+import { ArrowRight, Download, Search } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ErrorMessage, ListPager, pageWindow, PageState, Panel, inputClass } from "@/components/ui";
-import { api, currentFeatures, formatDate, money } from "@/lib/api";
+import { API_URL, api, currentBranchId, currentFeatures, currentLocale, formatDate, money } from "@/lib/api";
 import { billStatusClass, billStatusLabel } from "@/lib/bill-stamp";
 import { useBusinessProfile } from "@/lib/use-business-profile";
 import { allowsServiceJobs } from "@/lib/business-profiles";
@@ -79,13 +79,36 @@ function localToday() {
 
 const fieldClass = `${inputClass} mt-1`;
 const labelClass = "block min-w-0 text-[10px] font-bold uppercase";
-const compactBtnClass =
-  "inline-flex h-8 w-full items-center justify-center border px-2 text-[11px] font-semibold";
 
 function tabClass(active: boolean) {
   return `inline-flex h-7 w-40 items-center justify-center whitespace-nowrap px-2 text-[10px] font-semibold uppercase leading-none tracking-wide border ${
     active ? "border-[#20221f] bg-[#20221f] text-white" : "border-[#c9c5b9] bg-white"
   }`;
+}
+
+type SoldRow = {
+  date?: string;
+  name: string;
+  sold_qty: number;
+  income: number;
+};
+
+type SoldReport = {
+  from: string;
+  to: string;
+  detail: "normal" | "full";
+  most_sold: SoldRow[];
+  rows: SoldRow[];
+  sold_qty: number;
+  income: number;
+};
+
+function soldQty(value: number) {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+}
+
+function noopSubscribe() {
+  return () => {};
 }
 
 type ServiceOps = {
@@ -128,6 +151,19 @@ export default function ReportsPage() {
   const [tab, setTab] = useState<"overview" | "service">("overview");
   const [error, setError] = useState("");
   const [canServiceOps, setCanServiceOps] = useState(false);
+  const [soldFrom, setSoldFrom] = useState("");
+  const [soldTo, setSoldTo] = useState("");
+  const [soldDetail, setSoldDetail] = useState<"normal" | "full">("normal");
+  const [soldExport, setSoldExport] = useState<"xlsx" | "pdf">("xlsx");
+  const [exportingSold, setExportingSold] = useState(false);
+  const [sold, setSold] = useState<SoldReport | null>(null);
+  const [soldQuery, setSoldQuery] = useState("");
+  const [soldPage, setSoldPage] = useState(1);
+  const canSold = useSyncExternalStore(
+    noopSubscribe,
+    () => currentFeatures().includes("sold_inventory_report"),
+    () => false,
+  );
   const profile = useBusinessProfile();
   const isPaint = profile.type === "paint";
 
@@ -152,10 +188,22 @@ export default function ReportsPage() {
         .then(setServiceOps)
         .catch(() => setServiceOps(null));
     }
-  }, [period, month, year, employeeId, shopFilter, canServiceOps, todayMode]);
+    if (canSold) {
+      const partial = Boolean(soldFrom) !== Boolean(soldTo);
+      const backwards = Boolean(soldFrom && soldTo && soldFrom > soldTo);
+      if (partial || backwards) return;
+      const soldRange = soldFrom && soldTo ? { from: soldFrom, to: soldTo } : range;
+      const soldParams = new URLSearchParams({ from: soldRange.from, to: soldRange.to, type: soldDetail });
+      if (shopFilter) soldParams.set("branch_id", shopFilter);
+      api<SoldReport>(`/reports/sold-inventory?${soldParams}`)
+        .then(setSold)
+        .catch(() => setSold(null));
+    }
+  }, [period, month, year, employeeId, shopFilter, canServiceOps, canSold, todayMode, soldFrom, soldTo, soldDetail]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setAddonPage(1); }, [serviceOps]);
+  useEffect(() => { setSoldPage(1); }, [sold, soldQuery]);
   useEffect(() => { setOwingPage(1); setLowStockPage(1); }, [report]);
 
   const addonNeedle = addonQuery.trim().toLowerCase();
@@ -167,6 +215,53 @@ export default function ReportsPage() {
   const stockNeedle = lowStockQuery.trim().toLowerCase();
   const visibleStock = (report?.stock.low_stock ?? []).filter((item) => !stockNeedle || item.name.toLowerCase().includes(stockNeedle));
   const stockWindow = pageWindow(visibleStock, lowStockPage, 7);
+
+  const soldNeedle = soldQuery.trim().toLowerCase();
+  const visibleSold = (sold?.rows ?? []).filter((row) => !soldNeedle || `${row.date ?? ""} ${row.name}`.toLowerCase().includes(soldNeedle));
+  const soldWindow = pageWindow(visibleSold, soldPage, 12);
+  const datesSelected = Boolean(soldFrom && soldTo && soldFrom <= soldTo);
+
+  async function downloadSold() {
+    if (!sold) return;
+    setExportingSold(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({
+        from: sold.from,
+        to: sold.to,
+        type: sold.detail,
+        format: soldExport,
+      });
+      if (shopFilter) params.set("branch_id", shopFilter);
+      const token = localStorage.getItem("garage_token");
+      const headers = new Headers({ Accept: soldExport === "pdf" ? "application/pdf" : "*/*", "X-Locale": currentLocale() });
+      if (token) headers.set("Authorization", `Bearer ${token}`);
+      const branchId = currentBranchId();
+      if (branchId) headers.set("X-Branch-Id", String(branchId));
+      const response = await fetch(`${API_URL}/reports/sold-inventory/export?${params}`, { headers });
+      if (response.status === 401) {
+        window.location.href = "/login";
+        return;
+      }
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({ message: "Could not download the sold inventory report." }));
+        throw new Error(body.message || "Could not download the sold inventory report.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `sold-inventory-${sold.from}-to-${sold.to}-${sold.detail}.${soldExport}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not download the sold inventory report.");
+    } finally {
+      setExportingSold(false);
+    }
+  }
 
   function goToday() {
     if (todayMode) {
@@ -192,8 +287,8 @@ export default function ReportsPage() {
           </button>
         </div>
       )}
-      <form className="mb-4 grid grid-cols-2 items-end gap-2 sm:grid-cols-3 lg:grid-cols-6" onSubmit={(event) => { event.preventDefault(); load(); }}>
-        <label className={labelClass}>
+      <form className="mb-4 flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); load(); }}>
+        <label className={`${labelClass} w-36`}>
           Period
           <select
             value={period}
@@ -208,7 +303,7 @@ export default function ReportsPage() {
           </select>
         </label>
         {period === "month" && (
-          <label className={labelClass}>
+          <label className={`${labelClass} w-36`}>
             Month
             <select
               value={month}
@@ -224,7 +319,7 @@ export default function ReportsPage() {
             </select>
           </label>
         )}
-        <label className={labelClass}>
+        <label className={`${labelClass} w-36`}>
           Year
           <input
             value={year}
@@ -236,7 +331,7 @@ export default function ReportsPage() {
             className={fieldClass}
           />
         </label>
-        <label className={labelClass}>
+        <label className={`${labelClass} w-36`}>
           Employee
           <select value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} className={fieldClass}>
             <option value="">All employees</option>
@@ -245,11 +340,11 @@ export default function ReportsPage() {
             ))}
           </select>
         </label>
-        <ShopFilter value={shopFilter} onChange={setShopFilter} className="min-w-0" />
+        <ShopFilter value={shopFilter} onChange={setShopFilter} className="w-36" />
         <button
           type="button"
           onClick={goToday}
-          className={`${compactBtnClass} ${
+          className={`inline-flex h-8 w-36 items-center justify-center border px-2 text-[11px] font-semibold ${
             todayMode ? "border-[#20221f] bg-[#20221f] text-white" : "border-[#20221f] bg-white hover:bg-[#f5c842]"
           }`}
         >
@@ -472,6 +567,183 @@ export default function ReportsPage() {
               <ListPager page={stockWindow.page} lastPage={stockWindow.lastPage} onPage={setLowStockPage} />
             </Panel>
           </div>
+          {canSold && (
+          <>
+            <Panel className="p-5">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-2xl font-semibold uppercase">Sold inventory</h2>
+                  <p className="mt-1 max-w-2xl text-xs text-[#6f746e]">
+                    Inventory sold on bills. The normal report lists each item, how many sold, and the income, with no date column.
+                    Choose dates to limit that list. The full report adds the date of each item.
+                    {sold ? `${formatDate(sold.from)} – ${formatDate(sold.to)}` : ""}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <label className="inline-flex h-7 w-44 items-stretch overflow-hidden border border-[#c9c5b9] bg-white">
+                    <span className="flex w-12 shrink-0 items-center border-r border-[#c9c5b9] px-1.5 text-[10px] font-bold uppercase tracking-wide text-[#6f746e]">From</span>
+                    <input
+                      type="date"
+                      value={soldFrom}
+                      onChange={(event) => setSoldFrom(event.target.value)}
+                      aria-label="From date"
+                      className="h-7 min-w-0 flex-1 bg-white px-1.5 text-[11px] outline-none"
+                    />
+                  </label>
+                  <label className="inline-flex h-7 w-44 items-stretch overflow-hidden border border-[#c9c5b9] bg-white">
+                    <span className="flex w-12 shrink-0 items-center border-r border-[#c9c5b9] px-1.5 text-[10px] font-bold uppercase tracking-wide text-[#6f746e]">To</span>
+                    <input
+                      type="date"
+                      value={soldTo}
+                      onChange={(event) => setSoldTo(event.target.value)}
+                      aria-label="To date"
+                      className="h-7 min-w-0 flex-1 bg-white px-1.5 text-[11px] outline-none"
+                    />
+                  </label>
+                  {(soldFrom || soldTo) && (
+                    <button
+                      type="button"
+                      onClick={() => { setSoldFrom(""); setSoldTo(""); }}
+                      className="inline-flex h-7 items-center border border-[#c9c5b9] bg-white px-2.5 text-[10px] font-bold uppercase tracking-wide hover:bg-[#f7f5ef]"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+              {(soldFrom && !soldTo) || (!soldFrom && soldTo) ? (
+                <p className="mt-3 text-sm text-[#6f746e]">Choose both a from date and a to date.</p>
+              ) : null}
+              {soldFrom && soldTo && soldFrom > soldTo && (
+                <p className="mt-3 text-sm text-[#b84837]">The from date has to be on or before the to date.</p>
+              )}
+              <div className="mt-4 flex flex-wrap items-center gap-1.5">
+                <div className="inline-flex h-7 overflow-hidden border border-[#c9c5b9] bg-white" role="group" aria-label="Report type">
+                  <button
+                    type="button"
+                    onClick={() => setSoldDetail("normal")}
+                    className={`inline-flex h-7 w-20 items-center justify-center text-[10px] font-bold uppercase tracking-wide ${soldDetail === "normal" ? "bg-[#20221f] text-white" : "text-[#20221f] hover:bg-[#f7f5ef]"}`}
+                  >
+                    Normal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSoldDetail("full")}
+                    className={`inline-flex h-7 w-20 items-center justify-center border-l border-[#c9c5b9] text-[10px] font-bold uppercase tracking-wide ${soldDetail === "full" ? "bg-[#20221f] text-white" : "text-[#20221f] hover:bg-[#f7f5ef]"}`}
+                  >
+                    Full
+                  </button>
+                </div>
+                <label className="inline-flex h-7 items-stretch overflow-hidden border border-[#c9c5b9] bg-white">
+                  <span className="flex items-center border-r border-[#c9c5b9] px-2 text-[10px] font-bold uppercase tracking-wide text-[#6f746e]">File</span>
+                  <select
+                    value={soldExport}
+                    onChange={(event) => setSoldExport(event.target.value as "xlsx" | "pdf")}
+                    className="h-7 bg-white px-2 text-[10px] font-semibold uppercase outline-none"
+                    aria-label="Download file type"
+                  >
+                    <option value="xlsx">Excel</option>
+                    <option value="pdf">PDF</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void downloadSold()}
+                  disabled={exportingSold || (Boolean(soldFrom || soldTo) && !datesSelected)}
+                  className="inline-flex h-7 items-center gap-1.5 border border-[#20221f] bg-[#20221f] px-2.5 text-[10px] font-bold uppercase tracking-wide text-white hover:bg-[#167c73] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Download size={12} />
+                  {exportingSold ? "Downloading..." : "Download"}
+                </button>
+              </div>
+            </Panel>
+            {sold ? (
+            <>
+            <Panel>
+              <div className="border-b border-[#d7d3c8] px-5 py-4">
+                <h2 className="font-display text-2xl font-semibold uppercase">Most sold</h2>
+                <p className="text-xs text-[#6f746e]">The items with the highest sold count in this range, listed apart from the full table.</p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[480px] text-left text-sm">
+                  <thead className="bg-[#eeece5] text-[10px] uppercase text-[#6f746e]">
+                    <tr>
+                      <th className="px-5 py-3">Item name</th>
+                      <th className="text-right">Sold count</th>
+                      <th className="pr-5 text-right">Total income</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sold.most_sold.map((row) => (
+                      <tr key={row.name} className="border-t border-[#e2ded4]">
+                        <td className="px-5 py-3 font-semibold">{row.name}</td>
+                        <td className="text-right tabular-nums">{soldQty(row.sold_qty)}</td>
+                        <td className="pr-5 text-right tabular-nums">{money(row.income)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {sold.most_sold.length === 0 && <p className="p-8 text-center text-sm text-[#6f746e]">No items sold in this range.</p>}
+              </div>
+            </Panel>
+            <Panel>
+              <div className="border-b border-[#d7d3c8] px-5 py-4">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-2xl font-semibold uppercase">{sold.detail === "full" ? "Full report" : "Normal report"}</h2>
+                    <p className="text-xs text-[#6f746e]">
+                      {sold.detail === "full"
+                        ? "Date, item name, sold count, and total income."
+                        : datesSelected
+                          ? "Item name, sold count, and total income for the selected dates."
+                          : "Item name, sold count, and total income. No date column."}
+                      {" "}Sold {soldQty(sold.sold_qty)} · income {money(sold.income)}
+                    </p>
+                  </div>
+                  <label className="relative block w-full max-w-xs">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#6f746e]" size={14} />
+                    <input
+                      value={soldQuery}
+                      onChange={(event) => setSoldQuery(event.target.value)}
+                      className={`${inputClass} pl-8`}
+                      placeholder="Search item"
+                      aria-label="Search sold items"
+                    />
+                  </label>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[520px] text-left text-sm">
+                  <thead className="bg-[#eeece5] text-[10px] uppercase text-[#6f746e]">
+                    <tr>
+                      {sold.detail === "full" && <th className="px-5 py-3">Date</th>}
+                      <th className={sold.detail === "full" ? "py-3" : "px-5 py-3"}>Item name</th>
+                      <th className="text-right">Sold count</th>
+                      <th className="pr-5 text-right">Total income</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {soldWindow.rows.map((row) => (
+                      <tr key={`${row.date ?? "all"}-${row.name}`} className="border-t border-[#e2ded4]">
+                        {sold.detail === "full" && <td className="px-5 py-3">{row.date ? formatDate(row.date) : "—"}</td>}
+                        <td className={`${sold.detail === "full" ? "" : "px-5"} py-3 font-semibold`}>{row.name}</td>
+                        <td className="text-right tabular-nums">{soldQty(row.sold_qty)}</td>
+                        <td className="pr-5 text-right tabular-nums">{money(row.income)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {sold.rows.length === 0 && <p className="p-8 text-center text-sm text-[#6f746e]">No items sold in this range.</p>}
+                {sold.rows.length > 0 && visibleSold.length === 0 && <p className="p-8 text-center text-sm text-[#6f746e]">No items match that search.</p>}
+              </div>
+              <ListPager page={soldWindow.page} lastPage={soldWindow.lastPage} onPage={setSoldPage} />
+            </Panel>
+            </>
+            ) : (
+              <PageState message="Loading sold inventory..." />
+            )}
+          </>
+          )}
           <Panel>
             <div className="border-b border-[#d7d3c8] px-5 py-4">
               <h2 className="font-display text-2xl font-semibold uppercase">Staff this period</h2>
