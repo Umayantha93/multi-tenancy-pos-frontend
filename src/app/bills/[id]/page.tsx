@@ -840,7 +840,7 @@ export default function BillDetailPage() {
     if (!usesLaborCatalog(profile.type) && !usesServiceAddonWorkspace(profile.type)) return;
     if (profile.type === "garage" && !bill) return;
     const paintCatalog = profile.type === "paint" || bill?.job_kind === "paint";
-    const catalog = profile.type === "ac_service" ? "ac" : paintCatalog ? "paint" : "garage";
+    const catalog = profile.type === "ac_service" ? "ac" : profile.type === "cctv" ? "cctv" : paintCatalog ? "paint" : "garage";
     if (profile.type === "garage" && !paintCatalog) {
       api<VehicleClassRow[]>("/service-vehicle-classes")
         .then((rows) => setVehicleClasses(rows.filter((row) => row.active !== false)))

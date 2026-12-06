@@ -251,7 +251,7 @@ export default function BillsPage() {
                 href="/labor-catalog"
                 className="flex h-8 items-center gap-2 border border-[#c9c5b9] bg-white px-3 text-[11px] font-semibold hover:border-[#167c73]"
               >
-                <Hammer size={14} /><span className="hidden sm:inline">{profile.type === "paint" ? t("bills.paint_labor") : t("bills.repair_addons")}</span>
+                <Hammer size={14} /><span className="hidden sm:inline">{profile.type === "paint" ? t("bills.paint_labor") : profile.type === "cctv" ? t("bills.addons") : t("bills.repair_addons")}</span>
               </Link>
               )}
               {usesServiceAddonWorkspace(profile.type) && allowsServiceJobs(profile.type, currentFeatures()) && (
