@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Banknote, Boxes, CircleGauge, ClipboardPlus, ReceiptText, Search, ShoppingBag, TrendingUp, Wrench } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
@@ -28,6 +29,7 @@ type Dashboard = {
 };
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState("");
   // Session/localStorage and locale dates are client-only — keep first paint matching SSR.
@@ -43,6 +45,12 @@ export default function DashboardPage() {
     const params = shopFilter ? `?branch_id=${encodeURIComponent(shopFilter)}` : "";
     api<Dashboard>(`/dashboard${params}`).then(setData).catch((caught) => setError(caught.message));
   }, [shopFilter]);
+
+  useEffect(() => {
+    if ((data?.business_type ?? sessionBusinessType) === "delivery") {
+      router.replace("/delivery");
+    }
+  }, [data?.business_type, router, sessionBusinessType]);
 
   const features = data?.features ?? sessionFeatures;
   const profile = useMemo(

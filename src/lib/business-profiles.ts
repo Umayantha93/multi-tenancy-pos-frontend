@@ -612,6 +612,49 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
       { value: "discount", label: "Discount", kind: "discount" },
     ],
   },
+  delivery: {
+    type: "delivery",
+    label: "Delivery",
+    operationsLabel: "Delivery",
+    billingLabel: "Orders",
+    billingSingular: "Order",
+    openBillsLabel: "Open orders",
+    recentBillsTitle: "Latest orders",
+    recentBillsHint: "Trips on the road and what is still owed",
+    primaryCta: { href: "/delivery/orders/new", label: "New order", feature: "delivery_orders" },
+    quickActions: [
+      { href: "/delivery/orders/new", label: "New order", feature: "delivery_orders" },
+      { href: "/delivery/lorries", label: "Lorries", feature: "delivery_lorries" },
+      { href: "/delivery/orders", label: "Orders", feature: "delivery_orders" },
+      { href: "/bills", label: "Payments", feature: "billing" },
+    ],
+    defaultFeatures: [
+      "delivery_orders", "delivery_lorries", "delivery_rates", "customers", "billing", "bill_sms",
+      "employees_management", "attendance", "payroll", "balance_sheet", "reports",
+    ],
+    moduleCatalog: [
+      { key: "delivery_orders", name: "Orders", group: "Dispatch" },
+      { key: "delivery_lorries", name: "Lorries", group: "Dispatch" },
+      { key: "delivery_rates", name: "Rate card", group: "Dispatch" },
+      ...sharedPeopleFinance.map((item) => item.key === "billing" ? { ...item, name: "Payments" } : item),
+    ],
+    navigation: [
+      { href: "/delivery", label: "Today", icon: Gauge, feature: "delivery_orders" },
+      { href: "/delivery/orders", label: "Orders", icon: ClipboardList, feature: "delivery_orders" },
+      { href: "/delivery/lorries", label: "Lorries", icon: Truck, feature: "delivery_lorries" },
+      { href: "/delivery/crew", label: "Crew", icon: Users, feature: "employees_management" },
+      { href: "/customers", label: "Customers", icon: Contact, feature: "customers" },
+      { href: "/delivery/rates", label: "Rate card", icon: Target, feature: "delivery_rates" },
+      { href: "/bills", label: "Payments", icon: ReceiptText, feature: "billing" },
+      billProfitsNav,
+      ...sharedNavTail.filter((item) => item.href !== "/my-jobs" && item.href !== "/customers"),
+    ],
+    billItemTypes: [
+      { value: "freight", label: "Freight", kind: "charge" },
+      { value: "charge", label: "Other charge", kind: "charge" },
+      { value: "discount", label: "Discount", kind: "discount" },
+    ],
+  },
   tyre: {
     type: "tyre",
     label: "Tyre shops",
@@ -770,6 +813,7 @@ export const BUSINESS_TYPE_OPTIONS: Array<{ value: BusinessType; label: string }
   { value: "mobile_shop", label: "Mobile shops" },
   { value: "salon", label: "Salons" },
   { value: "cottage", label: "Cottages" },
+  { value: "delivery", label: "Delivery" },
 ];
 
 /** Display-only labels stored on tenants.plan — does not gate features. */
@@ -785,6 +829,7 @@ export const PLAN_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "repair-pro", label: "Repair Pro" },
   { value: "ac-pro", label: "A/C Pro" },
   { value: "cctv-pro", label: "CCTV Pro" },
+  { value: "haul-pro", label: "Haul Pro" },
   { value: "Growth", label: "Growth" },
   { value: "Trial", label: "Trial" },
   { value: "Custom", label: "Custom" },
@@ -821,6 +866,8 @@ function matchPlan(type: BusinessType): string {
       return "cctv-pro";
     case "paint":
       return "paint-pro";
+    case "delivery":
+      return "haul-pro";
     default:
       return "garage-pro";
   }
