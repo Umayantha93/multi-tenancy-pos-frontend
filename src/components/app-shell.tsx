@@ -24,7 +24,7 @@ type NavFolds = { groups: Record<string, boolean>; features: Record<string, bool
 
 function pathMatches(pathname: string, href: string) {
   if (pathname === href) return true;
-  if (href === "/dashboard") return false;
+  if (href === "/dashboard" || href === "/delivery") return false;
   return pathname.startsWith(`${href}/`);
 }
 
@@ -281,7 +281,7 @@ export function AppShell({ children, title, eyebrow, action }: { children: React
     <div className="min-h-screen lg:grid lg:grid-cols-[240px_1fr]">
       <aside className={`no-print fixed inset-y-0 left-0 z-50 flex w-[240px] flex-col bg-[#242723] text-white transition-transform lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}>
         <div className="flex h-20 items-center justify-between border-b border-white/10 px-5">
-          <Link href="/dashboard" className="flex min-w-0 items-center gap-3">
+          <Link href={profile.type === "delivery" ? "/delivery" : "/dashboard"} className="flex min-w-0 items-center gap-3">
             {logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={logoUrl} alt="" className="size-10 shrink-0 object-contain bg-white/95 p-0.5" />
