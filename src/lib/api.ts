@@ -87,6 +87,9 @@ export type FeatureKey =
   | "product_catalog"
   | "cottage_rooms"
   | "cottage_stays"
+  | "delivery_orders"
+  | "delivery_lorries"
+  | "delivery_rates"
   | "suppliers"
   | "owner_bill_sms"
   | "service_ops_report"
@@ -104,7 +107,7 @@ export type FeatureKey =
   | "line_discounts"
   | "line_vat";
 
-export type BusinessType = "garage" | "tyre" | "device_repair" | "ac_service" | "cctv" | "paint" | "photography" | "clothing" | "salon" | "cottage" | "store" | "mobile_shop";
+export type BusinessType = "garage" | "tyre" | "device_repair" | "ac_service" | "cctv" | "paint" | "photography" | "clothing" | "salon" | "cottage" | "store" | "mobile_shop" | "delivery";
 
 export type PhoneEntry = { label?: string; number: string };
 

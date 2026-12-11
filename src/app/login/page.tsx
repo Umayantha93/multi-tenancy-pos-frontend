@@ -56,7 +56,7 @@ export default function LoginPage() {
       if (result.user.locale === "si" || result.user.locale === "en") {
         await setLocale(result.user.locale);
       }
-      router.push(result.user.role === "super_admin" ? "/super-admin/dashboard" : "/dashboard");
+      router.push(result.user.role === "super_admin" ? "/super-admin/dashboard" : result.user.tenant?.business_type === "delivery" ? "/delivery" : "/dashboard");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("login.unable_to_sign_in"));
     } finally {

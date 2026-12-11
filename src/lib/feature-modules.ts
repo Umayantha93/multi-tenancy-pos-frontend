@@ -9,7 +9,7 @@ export type ModuleFeature = {
   description?: string | null;
 };
 
-const GROUP_ORDER = ["Service Intake", "Inventory", "People", "Finance"];
+const GROUP_ORDER = ["Dispatch", "Service Intake", "Inventory", "People", "Finance"];
 
 const FALLBACK_GROUP: Record<string, string> = {
   admit_vehicle: "Service Intake",
@@ -26,6 +26,9 @@ const FALLBACK_GROUP: Record<string, string> = {
   retail_pos: "Service Intake",
   customer_display: "Service Intake",
   cottage_stays: "Service Intake",
+  delivery_orders: "Dispatch",
+  delivery_lorries: "Dispatch",
+  delivery_rates: "Dispatch",
   customers: "Service Intake",
   billing: "Service Intake",
   bill_sms: "Service Intake",
