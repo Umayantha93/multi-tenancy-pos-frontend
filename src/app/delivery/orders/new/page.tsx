@@ -7,9 +7,12 @@ import { DeliveryOrderForm, emptyDraft, payloadFromDraft, type OrderDraft } from
 import { ErrorMessage, PageState } from "@/components/ui";
 import { api } from "@/lib/api";
 import { Lorry, RateBand } from "@/lib/delivery";
+import { useLocale } from "@/lib/locale";
 
 export default function NewDeliveryOrderPage() {
   const router = useRouter();
+  const { locale } = useLocale();
+  const both = locale === "si";
   const [bands, setBands] = useState<RateBand[]>([]);
   const [lorries, setLorries] = useState<Lorry[]>([]);
   const [crew, setCrew] = useState<Array<{ id: number; name: string; position?: string | null }>>([]);
@@ -48,9 +51,9 @@ export default function NewDeliveryOrderPage() {
   }
 
   return (
-    <AppShell title="New order" eyebrow="Draft">
+    <AppShell title={both ? "New order / නව ඇණවුම" : "New order"} eyebrow={both ? "Draft / කටු සටහන" : "Draft"}>
       {error && !ready && <ErrorMessage message={error} />}
-      {!ready && !error ? <PageState message="Loading the rate card..." /> : ready && (
+      {!ready && !error ? <PageState message={both ? "Loading the rate card... / ගාස්තු පත්‍රය පූරණය වෙමින්..." : "Loading the rate card..."} /> : ready && (
         <DeliveryOrderForm bands={bands} lorries={lorries} crew={crew} initial={emptyDraft()} saving={saving} error={error} showConfirm onSave={save} />
       )}
     </AppShell>
