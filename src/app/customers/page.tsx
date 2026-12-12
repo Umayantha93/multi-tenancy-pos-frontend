@@ -6,6 +6,7 @@ import { ArrowRight, Plus, Search } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ErrorMessage, ListPager, LIST_PAGE_SIZE, PageState, Panel, SuccessMessage, buttonClass, inputClass } from "@/components/ui";
 import { api, formatDate, money } from "@/lib/api";
+import { useBusinessProfile } from "@/lib/use-business-profile";
 
 type LastBill = {
   id: number;
@@ -29,6 +30,9 @@ type Customer = {
 };
 
 export default function CustomersPage() {
+  const profile = useBusinessProfile();
+  const company = profile.type === "delivery";
+  const noun = company ? "company" : "customer";
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [page, setPage] = useState(1);
   const [lastPage, setLastPage] = useState(1);
@@ -79,7 +83,7 @@ export default function CustomersPage() {
       formElement.reset();
       load(search, 1);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not add customer.");
+      setError(caught instanceof Error ? caught.message : `Could not add ${noun}.`);
     } finally {
       setSaving(false);
     }
@@ -87,11 +91,11 @@ export default function CustomersPage() {
 
   return (
     <AppShell
-      title="Customers"
+      title={company ? "Companies" : "Customers"}
       eyebrow="Directory"
       action={
         <button type="button" onClick={() => setAdding((value) => !value)} className={buttonClass}>
-          <Plus size={14} /> {adding ? "Close" : "Add customer"}
+          <Plus size={14} /> {adding ? "Close" : company ? "Add company" : "Add customer"}
         </button>
       }
     >
@@ -100,7 +104,7 @@ export default function CustomersPage() {
 
       {adding && (
         <Panel className="mb-5 p-5">
-          <h2 className="font-display text-2xl font-semibold uppercase">New customer</h2>
+          <h2 className="font-display text-2xl font-semibold uppercase">{company ? "New company" : "New customer"}</h2>
           <form onSubmit={createCustomer} className="mt-4 grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-bold uppercase">Name<input name="name" required className={`${inputClass} mt-2`} /></label>
             <label className="text-xs font-bold uppercase">Phone<input name="phone" type="tel" required className={`${inputClass} mt-2`} /></label>
@@ -110,7 +114,7 @@ export default function CustomersPage() {
               SMS bills and reminders
             </label>
             <div className="sm:col-span-2">
-              <button disabled={saving} className={buttonClass}>{saving ? "Saving..." : "Save customer"}</button>
+              <button disabled={saving} className={buttonClass}>{saving ? "Saving..." : company ? "Save company" : "Save customer"}</button>
             </div>
           </form>
         </Panel>
@@ -123,15 +127,15 @@ export default function CustomersPage() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             className={`${inputClass} pl-10`}
-            placeholder="Phone number or customer name"
+            placeholder={company ? "Phone number or company name" : "Phone number or customer name"}
           />
         </label>
       </div>
 
       {loading ? (
-        <PageState message="Loading customers..." />
+        <PageState message={company ? "Loading companies..." : "Loading customers..."} />
       ) : customers.length === 0 ? (
-        <PageState message="No customers found." />
+        <PageState message={company ? "No companies found." : "No customers found."} />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {customers.map((customer) => {
