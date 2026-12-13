@@ -12,7 +12,9 @@ export type Lorry = {
   id: number;
   plate: string;
   body: string;
+  trunk_ft?: string | null;
   capacity_ton: number;
+  rate_per_km?: number;
   km_per_litre: number | null;
   status: "available" | "maintenance" | string;
   revenue_license_on?: string | null;
@@ -33,10 +35,19 @@ export type Assignment = {
   id?: number;
   lorry_id: number;
   cargo_note?: string | null;
+  actual_km?: number;
+  batta?: number;
+  company_pays_batta?: boolean;
+  advance?: number;
   fuel_litres?: number | null;
   fuel_price?: number | null;
   fuel_amount: number;
   fuel_is_lump: boolean;
+  company_pays_fuel?: boolean;
+  hours_worked?: number | null;
+  ot_hourly_rate?: number;
+  ot_hours?: number;
+  ot_pay?: number;
   toll: number;
   other_cost: number;
   other_label?: string | null;
@@ -70,6 +81,7 @@ export type DeliveryOrder = {
   receiver_note?: string | null;
   notes?: string | null;
   freight: number;
+  billed_extras?: number;
   customer_total: number;
   trip_cost: number;
   margin: number;
@@ -89,6 +101,17 @@ export const BODY_LABEL: Record<string, string> = {
   heavy: "Heavy",
   city: "City",
 };
+
+export const TRUNK_LENGTHS = [
+  "8.5", "10", "10.5", "12", "12.5", "14", "14.5", "16", "16.5",
+  "17", "17.5", "18", "18.5", "19", "20", "20.5", "21", "22", "22.5", "24",
+] as const;
+
+export function trunkLabel(value?: string | null) {
+  if (!value) return "";
+  const [whole, fraction] = String(value).split(".");
+  return fraction === "5" ? `${whole} 1/2 ft` : `${whole} ft`;
+}
 
 export const STATUS_LABEL: Record<string, string> = {
   draft: "Draft",

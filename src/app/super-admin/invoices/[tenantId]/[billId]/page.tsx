@@ -37,7 +37,7 @@ type Bill = {
   balance_due: string;
   customer_balance?: string;
   admission_date: string;
-  customer: { name: string; phone: string } | null;
+  customer: { id: number; name: string; phone: string | null; address?: string | null } | null;
   vehicle: { number_plate: string; make?: string; model?: string } | null;
   items: BillItem[];
   payments: Array<{ id: number; amount: string; method: string; paid_at: string; reference?: string | null }>;
@@ -71,6 +71,32 @@ function statusClass(status: string) {
   return billStatusClass(status);
 }
 
+type PanelDraft = {
+  name: string;
+  phone: string;
+  address: string;
+  plate: string;
+  make: string;
+  model: string;
+  mileage: string;
+  nextService: string;
+  date: string;
+};
+
+function panelFields(bill: Bill): PanelDraft {
+  return {
+    name: bill.customer?.name ?? "",
+    phone: bill.customer?.phone ?? "",
+    address: bill.customer?.address ?? "",
+    plate: bill.vehicle?.number_plate ?? "",
+    make: bill.vehicle?.make ?? "",
+    model: bill.vehicle?.model ?? "",
+    mileage: bill.mileage != null && bill.mileage !== "" ? String(bill.mileage) : "",
+    nextService: bill.next_service_mileage != null && bill.next_service_mileage !== "" ? String(bill.next_service_mileage) : "",
+    date: bill.admission_date?.slice(0, 10) ?? "",
+  };
+}
+
 export default function SuperAdminInvoiceDetailPage() {
   const { tenantId, billId } = useParams<{ tenantId: string; billId: string }>();
   const router = useRouter();
@@ -84,6 +110,20 @@ export default function SuperAdminInvoiceDetailPage() {
   const [internalNotes, setInternalNotes] = useState("");
   const [mileage, setMileage] = useState("");
   const [nextServiceMileage, setNextServiceMileage] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [customerAddress, setCustomerAddress] = useState("");
+  const [plate, setPlate] = useState("");
+  const [make, setMake] = useState("");
+  const [model, setModel] = useState("");
+  const [admissionDate, setAdmissionDate] = useState("");
+  const panelBaseline = useRef<PanelDraft>(panelFields({
+    customer: null,
+    vehicle: null,
+    mileage: "",
+    next_service_mileage: "",
+    admission_date: "",
+  } as Bill));
   const [itemType, setItemType] = useState("labor");
   const [itemDescription, setItemDescription] = useState("");
   const [itemQty, setItemQty] = useState("1");
@@ -109,8 +149,7 @@ export default function SuperAdminInvoiceDetailPage() {
         setBill(result);
         setNotes(result.notes ?? "");
         setInternalNotes(result.internal_notes ?? "");
-        setMileage(result.mileage != null && result.mileage !== "" ? String(result.mileage) : "");
-        setNextServiceMileage(result.next_service_mileage != null && result.next_service_mileage !== "" ? String(result.next_service_mileage) : "");
+        fillPanel(result, true);
         const nextDrafts = Object.fromEntries(result.items.map((item) => [item.id, lineDraft(item)]));
         draftsRef.current = nextDrafts;
         setDrafts(nextDrafts);
@@ -143,13 +182,28 @@ export default function SuperAdminInvoiceDetailPage() {
     return () => clearTimeout(timer);
   }, [isStockType, partQuery, tenantId]);
 
+  function fillPanel(result: Bill, force: boolean) {
+    const next = panelFields(result);
+    const baseline = panelBaseline.current;
+    const keep = (current: string, key: keyof PanelDraft) => (force || current === baseline[key] ? next[key] : current);
+    setCustomerName((current) => keep(current, "name"));
+    setCustomerPhone((current) => keep(current, "phone"));
+    setCustomerAddress((current) => keep(current, "address"));
+    setPlate((current) => keep(current, "plate"));
+    setMake((current) => keep(current, "make"));
+    setModel((current) => keep(current, "model"));
+    setMileage((current) => keep(current, "mileage"));
+    setNextServiceMileage((current) => keep(current, "nextService"));
+    setAdmissionDate((current) => keep(current, "date"));
+    panelBaseline.current = next;
+  }
+
   function rememberBill(result: Bill) {
     setBill(result);
     billRef.current = result;
     setNotes(result.notes ?? "");
     setInternalNotes(result.internal_notes ?? "");
-    setMileage(result.mileage != null && result.mileage !== "" ? String(result.mileage) : "");
-    setNextServiceMileage(result.next_service_mileage != null && result.next_service_mileage !== "" ? String(result.next_service_mileage) : "");
+    fillPanel(result, false);
     const nextDrafts: Record<number, LineDraft> = {};
     for (const item of result.items) {
       const local = draftsRef.current[item.id];
@@ -226,6 +280,37 @@ export default function SuperAdminInvoiceDetailPage() {
     return true;
   }
 
+  async function savePanel(event: FormEvent) {
+    event.preventDefault();
+    const current = billRef.current;
+    if (current?.vehicle && !plate.trim()) {
+      setError("Enter the vehicle number.");
+      return;
+    }
+    if (!admissionDate) {
+      setError("Enter the date.");
+      return;
+    }
+    const saved = await run(
+      `/super-admin/tenants/${tenantId}/bills/${billId}`,
+      { method: "PUT", body: JSON.stringify({
+        customer_name: customerName.trim() || null,
+        customer_phone: customerPhone.trim() || null,
+        customer_address: customerAddress.trim() || null,
+        ...(current?.vehicle ? {
+          number_plate: plate.trim(),
+          make: make.trim() || null,
+          model: model.trim() || null,
+        } : {}),
+        mileage: mileage === "" ? null : Number(mileage),
+        next_service_mileage: nextServiceMileage === "" ? null : Number(nextServiceMileage),
+        admission_date: admissionDate,
+      }) },
+      "Invoice details saved.",
+    );
+    if (saved && billRef.current) fillPanel(billRef.current, true);
+  }
+
   async function saveNotes(event: FormEvent) {
     event.preventDefault();
     await run(
@@ -233,8 +318,6 @@ export default function SuperAdminInvoiceDetailPage() {
       { method: "PUT", body: JSON.stringify({
         notes,
         internal_notes: internalNotes,
-        mileage: mileage === "" ? null : Number(mileage),
-        next_service_mileage: nextServiceMileage === "" ? null : Number(nextServiceMileage),
       }) },
       "Bill details saved.",
     );
@@ -359,34 +442,35 @@ export default function SuperAdminInvoiceDetailPage() {
       <div className="grid items-start gap-5 xl:grid-cols-[1.55fr_0.75fr]">
         <div className="space-y-5">
           <Panel className="p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
+            <form onSubmit={savePanel} className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_180px]">
+              <div className="space-y-2">
                 <p className="text-[10px] font-bold uppercase text-[#6f746e]">Customer</p>
-                <p className="mt-1 font-semibold">{bill.customer?.name ?? "Walk-in"}</p>
-                <p className="text-sm text-[#6f746e]">{bill.customer?.phone}</p>
+                <input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="Customer name" aria-label="Customer name" className={inputClass} />
+                <input value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="Phone" aria-label="Phone" className={inputClass} />
+                <input value={customerAddress} onChange={(event) => setCustomerAddress(event.target.value)} placeholder="Address" aria-label="Address" className={inputClass} />
               </div>
-              {bill.vehicle && (
-                <div>
-                  <p className="text-[10px] font-bold uppercase text-[#6f746e]">Vehicle</p>
-                  <p className="mt-1 font-semibold">{bill.vehicle.number_plate}</p>
-                  <p className="text-sm text-[#6f746e]">{[bill.vehicle.make, bill.vehicle.model].filter(Boolean).join(" ")}</p>
-                  <p className="mt-2 text-sm text-[#6f746e]">
-                    Mileage {bill.mileage != null && bill.mileage !== "" ? `${Number(bill.mileage).toLocaleString()} km` : "—"}
-                  </p>
-                  {(bill.next_service_mileage != null && bill.next_service_mileage !== "") && (
-                    <p className="mt-1 text-sm text-[#6f746e]">
-                      Next service {`${Number(bill.next_service_mileage).toLocaleString()} km`}
-                    </p>
-                  )}
-                </div>
-              )}
-              <div className="text-right">
-                <span className={`px-2 py-1 text-[10px] font-bold uppercase ${statusClass(bill.status)}`}>
+              <div className="space-y-2">
+                <p className="text-[10px] font-bold uppercase text-[#6f746e]">Vehicle</p>
+                {bill.vehicle ? (
+                  <>
+                    <input value={plate} onChange={(event) => setPlate(event.target.value)} placeholder="Number" aria-label="Vehicle number" className={inputClass} />
+                    <input value={make} onChange={(event) => setMake(event.target.value)} placeholder="Make" aria-label="Make" className={inputClass} />
+                    <input value={model} onChange={(event) => setModel(event.target.value)} placeholder="Model" aria-label="Model" className={inputClass} />
+                  </>
+                ) : (
+                  <p className="text-sm text-[#6f746e]">No vehicle on this invoice.</p>
+                )}
+                <input type="number" min="0" step="1" value={mileage} onChange={(event) => setMileage(event.target.value)} placeholder="Mileage (km)" aria-label="Mileage (km)" className={inputClass} />
+                <input type="number" min="0" step="1" value={nextServiceMileage} onChange={(event) => setNextServiceMileage(event.target.value)} placeholder="Next service (km)" aria-label="Next service (km)" className={inputClass} />
+              </div>
+              <div className="space-y-2 lg:text-right">
+                <span className={`inline-block px-2 py-1 text-[10px] font-bold uppercase ${statusClass(bill.status)}`}>
                   {bill.status.replace("_", " ")}
                 </span>
-                <p className="mt-2 text-sm text-[#6f746e]">{formatDate(bill.admission_date)}</p>
+                <input type="date" value={admissionDate} onChange={(event) => setAdmissionDate(event.target.value)} aria-label="Date" className={inputClass} />
               </div>
-            </div>
+              <button className={`${buttonClass} lg:col-span-3`} disabled={busy}>Save details</button>
+            </form>
           </Panel>
 
           <Panel>
@@ -557,14 +641,6 @@ export default function SuperAdminInvoiceDetailPage() {
           <Panel className="p-5">
             <form onSubmit={saveNotes} className="space-y-3">
               <label className="block text-xs font-bold uppercase text-[#6f746e]">
-                Mileage (km)
-                <input type="number" min="0" step="1" value={mileage} onChange={(event) => setMileage(event.target.value)} className={`${inputClass} mt-2`} />
-              </label>
-              <label className="block text-xs font-bold uppercase text-[#6f746e]">
-                Next service (km)
-                <input type="number" min="0" step="1" value={nextServiceMileage} onChange={(event) => setNextServiceMileage(event.target.value)} className={`${inputClass} mt-2`} />
-              </label>
-              <label className="block text-xs font-bold uppercase text-[#6f746e]">
                 Notes
                 <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} className={`${inputClass} mt-2`} />
               </label>
@@ -572,7 +648,7 @@ export default function SuperAdminInvoiceDetailPage() {
                 Internal note (staff only)
                 <textarea value={internalNotes} onChange={(event) => setInternalNotes(event.target.value)} rows={3} className={`${inputClass} mt-2`} />
               </label>
-              <button className={`${buttonClass} w-full`} disabled={busy}>Save details</button>
+              <button className={`${buttonClass} w-full`} disabled={busy}>Save notes</button>
             </form>
           </Panel>
 

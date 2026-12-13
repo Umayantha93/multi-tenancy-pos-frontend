@@ -643,6 +643,7 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
       { href: "/delivery/orders", label: "Orders", icon: ClipboardList, feature: "delivery_orders" },
       { href: "/delivery/lorries", label: "Lorries", icon: Truck, feature: "delivery_lorries" },
       { href: "/delivery/crew", label: "Crew", icon: Users, feature: "employees_management" },
+      { href: "/delivery/pay", label: "Driver pay", icon: Wallet, feature: "delivery_orders" },
       { href: "/customers", label: "Companies", icon: Contact, feature: "customers" },
       { href: "/delivery/rates", label: "Rate card", icon: Target, feature: "delivery_rates" },
       { href: "/bills", label: "Payments", icon: ReceiptText, feature: "billing" },
