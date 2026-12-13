@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
-import { ErrorMessage, Panel, buttonClass, inputClass } from "@/components/ui";
-import { DeliveryOrder, Lorry, RateBand, bandFor, freightOf, moneyNumber, suggestLitres, BODY_LABEL } from "@/lib/delivery";
+import { FormEvent, ReactNode, useEffect, useState } from "react";
+import { ErrorMessage, Panel, buttonClass } from "@/components/ui";
+import { DeliveryOrder, Lorry, RateBand, moneyNumber, BODY_LABEL, trunkLabel } from "@/lib/delivery";
 import { api, money } from "@/lib/api";
 import { useLocale } from "@/lib/locale";
 
@@ -10,9 +10,17 @@ type CrewDraft = { employee_id: string; role: "driver" | "helper"; charge: strin
 type AssignmentDraft = {
   lorry_id: string;
   cargo_note: string;
+  actual_km: string;
+  batta: string;
+  company_pays_batta: boolean;
+  advance: string;
   fuel_litres: string;
   fuel_price: string;
   fuel_is_lump: boolean;
+  fuel_amount: string;
+  company_pays_fuel: boolean;
+  hours_worked: string;
+  ot_hourly_rate: string;
   toll: string;
   other_cost: string;
   crew: CrewDraft[];
@@ -21,14 +29,30 @@ type AssignmentDraft = {
 type EmployeeOption = { id: number; name: string; position?: string | null };
 type Company = { id: number; name: string; phone?: string | null; address?: string | null };
 
-const BAND_SI: Record<string, string> = {
-  city: "නගරය",
-  regional: "ප්‍රාදේශීය",
-  outstation: "දුර ගමන",
-  long_haul: "දිගු ගමන",
-};
+const inputClass = "h-9 w-full border border-[#c9c5b9] bg-white px-2.5 text-xs outline-none focus:border-[#167c73]";
 
 const emptyCrew = (role: "driver" | "helper"): CrewDraft => ({ employee_id: "", role, charge: "" });
+
+function emptyAssignment(): AssignmentDraft {
+  return {
+    lorry_id: "",
+    cargo_note: "",
+    actual_km: "",
+    batta: "",
+    company_pays_batta: false,
+    advance: "",
+    fuel_litres: "",
+    fuel_price: "",
+    fuel_is_lump: true,
+    fuel_amount: "",
+    company_pays_fuel: false,
+    hours_worked: "",
+    ot_hourly_rate: "",
+    toll: "",
+    other_cost: "",
+    crew: [emptyCrew("driver")],
+  };
+}
 
 export type OrderDraft = {
   customer_name: string;
@@ -86,13 +110,13 @@ export function emptyDraft(): OrderDraft {
     scheduled_on: new Date().toISOString().slice(0, 10),
     window_label: "",
     notes: "",
-    assignments: [{ lorry_id: "", cargo_note: "", fuel_litres: "", fuel_price: "", fuel_is_lump: false, toll: "", other_cost: "", crew: [emptyCrew("driver")] }],
+    assignments: [emptyAssignment()],
   };
 }
 
 export function draftFromOrder(order: DeliveryOrder): OrderDraft {
   const cargo = order.cargo[0];
-  const blank: AssignmentDraft = { lorry_id: "", cargo_note: "", fuel_litres: "", fuel_price: "", fuel_is_lump: false, toll: "", other_cost: "", crew: [emptyCrew("driver")] };
+  const blank = emptyAssignment();
   return {
     customer_name: order.customer?.name ?? "",
     customer_phone: order.customer?.phone ?? "",
@@ -123,9 +147,17 @@ export function draftFromOrder(order: DeliveryOrder): OrderDraft {
       ? order.assignments.map((row) => ({
         lorry_id: String(row.lorry_id),
         cargo_note: row.cargo_note ?? "",
+        actual_km: row.actual_km ? String(row.actual_km) : "",
+        batta: row.batta ? String(row.batta) : "",
+        company_pays_batta: Boolean(row.company_pays_batta),
+        advance: row.advance ? String(row.advance) : "",
         fuel_litres: row.fuel_litres != null ? String(row.fuel_litres) : "",
         fuel_price: row.fuel_price != null ? String(row.fuel_price) : "",
-        fuel_is_lump: row.fuel_is_lump,
+        fuel_is_lump: row.fuel_amount > 0 ? true : row.fuel_is_lump,
+        fuel_amount: row.fuel_amount ? String(row.fuel_amount) : "",
+        company_pays_fuel: Boolean(row.company_pays_fuel),
+        hours_worked: row.hours_worked != null ? String(row.hours_worked) : "",
+        ot_hourly_rate: row.ot_hourly_rate ? String(row.ot_hourly_rate) : "",
         toll: row.toll ? String(row.toll) : "",
         other_cost: row.other_cost ? String(row.other_cost) : "",
         crew: row.crew.length
@@ -170,9 +202,17 @@ export function payloadFromDraft(draft: OrderDraft, status: string) {
       .map((row) => ({
         lorry_id: Number(row.lorry_id),
         cargo_note: row.cargo_note || null,
-        fuel_litres: row.fuel_is_lump ? null : (row.fuel_litres === "" ? null : moneyNumber(row.fuel_litres)),
-        fuel_price: row.fuel_is_lump ? null : (row.fuel_price === "" ? null : moneyNumber(row.fuel_price)),
-        fuel_is_lump: row.fuel_is_lump,
+        actual_km: moneyNumber(row.actual_km),
+        batta: moneyNumber(row.batta),
+        company_pays_batta: row.company_pays_batta,
+        advance: moneyNumber(row.advance),
+        fuel_litres: null,
+        fuel_price: null,
+        fuel_amount: moneyNumber(row.fuel_amount),
+        fuel_is_lump: true,
+        company_pays_fuel: row.company_pays_fuel,
+        hours_worked: row.hours_worked === "" ? null : moneyNumber(row.hours_worked),
+        ot_hourly_rate: moneyNumber(row.ot_hourly_rate),
         toll: moneyNumber(row.toll),
         other_cost: moneyNumber(row.other_cost),
         crew: row.crew
@@ -187,7 +227,7 @@ export function payloadFromDraft(draft: OrderDraft, status: string) {
 }
 
 export function DeliveryOrderForm({
-  bands,
+  bands: _bands,
   lorries,
   crew,
   initial,
@@ -195,6 +235,7 @@ export function DeliveryOrderForm({
   error,
   showConfirm,
   orderId,
+  createOnly: _createOnly = false,
   onSave,
 }: {
   bands: RateBand[];
@@ -205,11 +246,12 @@ export function DeliveryOrderForm({
   error: string;
   showConfirm: boolean;
   orderId?: number;
+  createOnly?: boolean;
   onSave: (draft: OrderDraft, status: "draft" | "keep") => void;
 }) {
   const [draft, setDraft] = useState<OrderDraft>(initial ?? emptyDraft());
   const [yard, setYard] = useState<Lorry[]>(lorries);
-  const [rateTouched, setRateTouched] = useState(Boolean(initial?.rate_per_km));
+  const [people, setPeople] = useState<EmployeeOption[]>(crew);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [companyId, setCompanyId] = useState("");
   const [addingCompany, setAddingCompany] = useState(false);
@@ -265,6 +307,17 @@ export function DeliveryOrderForm({
   }
 
   useEffect(() => {
+    if (crew.length) setPeople(crew);
+  }, [crew]);
+
+  useEffect(() => {
+    if (crew.length) return;
+    api<{ data: EmployeeOption[] }>("/employees/options")
+      .then((result) => setPeople(result.data))
+      .catch(() => setPeople([]));
+  }, [crew.length]);
+
+  useEffect(() => {
     if (!draft.scheduled_on) return;
     const params = new URLSearchParams({ on: draft.scheduled_on });
     if (orderId) params.set("except", String(orderId));
@@ -277,37 +330,6 @@ export function DeliveryOrderForm({
     setDraft((current) => ({ ...current, [key]: value }));
   }
 
-  function applyKm(raw: string, fromSlider = false) {
-    const km = moneyNumber(raw);
-    const band = bandFor(km, bands);
-    setDraft((current) => ({
-      ...current,
-      distance_km: raw,
-      band_key: band?.key ?? current.band_key,
-      rate_per_km: !rateTouched && band ? String(moneyNumber(band.rate_per_km)) : current.rate_per_km,
-    }));
-    if (fromSlider && !rateTouched && band) {
-      setDraft((current) => ({ ...current, rate_per_km: String(moneyNumber(band.rate_per_km)) }));
-    }
-  }
-
-  const km = moneyNumber(draft.distance_km);
-  const active = bands.find((band) => band.key === draft.band_key) ?? bandFor(km, bands);
-  const minimum = moneyNumber(active?.minimum_charge);
-  const freight = freightOf(km, moneyNumber(draft.rate_per_km), draft.bill_return, minimum);
-  const customerTotal = freight
-    + moneyNumber(draft.loading_charge)
-    + moneyNumber(draft.unloading_charge)
-    + moneyNumber(draft.waiting_charge)
-    + moneyNumber(draft.extra_lorry_charge);
-
-  const slider = useMemo(() => {
-    if (!active) return { left: 0 };
-    const span = Math.max(1, Number(active.max_km) - Number(active.min_km));
-    const clamped = Math.min(Number(active.max_km), Math.max(Number(active.min_km), km));
-    return { left: ((clamped - Number(active.min_km)) / span) * 100 };
-  }, [active, km]);
-
   function updateAssignment(index: number, patch: Partial<AssignmentDraft>) {
     setDraft((current) => ({
       ...current,
@@ -315,147 +337,90 @@ export function DeliveryOrderForm({
     }));
   }
 
+  function openNewCompany() {
+    setAddingCompany((open) => {
+      if (!open) {
+        setCompanyId("");
+        setDraft((current) => ({ ...current, customer_name: "", customer_phone: "", customer_address: "" }));
+      }
+      return !open;
+    });
+  }
+
   function submit(event: FormEvent, status: "draft" | "keep") {
     event.preventDefault();
+    if (!draft.customer_name.trim() || !draft.customer_phone.trim()) {
+      setCompanyError(bi("Choose a company, or add one with a name and phone.", "සමාගමක් තෝරන්න, නැතහොත් නමක් සහ දුරකථනයක් සමඟ එක් කරන්න."));
+      return;
+    }
+    setCompanyError("");
     onSave(draft, status);
   }
 
+  const hasLorry = draft.assignments.some((row) => row.lorry_id);
+
   return (
-    <form className="space-y-4" onSubmit={(event) => submit(event, showConfirm ? "draft" : "keep")}>
-      <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)_220px]">
-        <Panel className="space-y-3 p-4">
-          <Field label={bi("Company", "සමාගම")}>
-            <select value={companyId} onChange={(event) => chooseCompany(event.target.value)} className={inputClass}>
-              <option value="">{bi("Choose a company", "සමාගමක් තෝරන්න")}</option>
-              {companies.map((company) => (
-                <option key={company.id} value={company.id}>{company.name}{company.phone ? ` · ${company.phone}` : ""}</option>
-              ))}
-            </select>
-          </Field>
-          <button type="button" className="text-xs font-bold text-[#167c73]" onClick={() => setAddingCompany((open) => !open)}>
+    <form className="grid w-full items-start gap-4 xl:grid-cols-2" onSubmit={(event) => submit(event, showConfirm ? "draft" : "keep")}>
+      <Panel className="space-y-5 p-6 sm:p-8">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-64 flex-1">
+            <Field label={bi("Company", "සමාගම")}>
+              <select value={companyId} onChange={(event) => { setAddingCompany(false); chooseCompany(event.target.value); }} className={inputClass}>
+                <option value="">{bi("Choose a company", "සමාගමක් තෝරන්න")}</option>
+                {companies.map((company) => (
+                  <option key={company.id} value={company.id}>{company.name}{company.phone ? ` · ${company.phone}` : ""}</option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <button type="button" className="mb-1 text-xs font-bold text-[#167c73]" onClick={openNewCompany}>
             {addingCompany ? bi("Close", "වසන්න") : `+ ${bi("Add company", "සමාගමක් එක් කරන්න")}`}
           </button>
-          {(addingCompany || !companyId) && (
-            <>
-              <Field label={bi("Company name", "සමාගමේ නම")}><input required value={draft.customer_name} onChange={(event) => { setCompanyId(""); set("customer_name", event.target.value); }} className={inputClass} /></Field>
-              <Field label={bi("Phone", "දුරකථනය")}><input required value={draft.customer_phone} onChange={(event) => { setCompanyId(""); set("customer_phone", event.target.value); }} className={inputClass} /></Field>
-              <Field label={bi("Address", "ලිපිනය")}><input value={draft.customer_address} onChange={(event) => set("customer_address", event.target.value)} className={inputClass} /></Field>
+        </div>
+        {addingCompany && (
+          <div className="grid gap-3 border border-[#e2ded4] bg-white p-3 sm:grid-cols-3">
+            <Field label={bi("Company name", "සමාගමේ නම")}><input value={draft.customer_name} onChange={(event) => { setCompanyId(""); set("customer_name", event.target.value); }} className={inputClass} /></Field>
+            <Field label={bi("Phone", "දුරකථනය")}><input value={draft.customer_phone} onChange={(event) => { setCompanyId(""); set("customer_phone", event.target.value); }} className={inputClass} /></Field>
+            <Field label={bi("Address", "ලිපිනය")}><input value={draft.customer_address} onChange={(event) => set("customer_address", event.target.value)} className={inputClass} /></Field>
+            <div className="sm:col-span-3">
               <button type="button" disabled={companySaving || !draft.customer_name || !draft.customer_phone} onClick={addCompany} className={buttonClass}>
                 {companySaving ? bi("Saving...", "සුරකිමින්...") : bi("Save company", "සමාගම සුරකින්න")}
               </button>
-              {companyError && <p className="text-xs text-[#b84837]">{companyError}</p>}
-            </>
-          )}
-          {companyId && !addingCompany && (
-            <p className="text-xs text-[#6f746e]">{draft.customer_phone}{draft.customer_address ? ` · ${draft.customer_address}` : ""}</p>
-          )}
+            </div>
+          </div>
+        )}
+        {companyId && !addingCompany && (
+          <p className="text-xs text-[#6f746e]">{draft.customer_phone}{draft.customer_address ? ` · ${draft.customer_address}` : ""}</p>
+        )}
+        {companyError && <p className="text-xs text-[#b84837]">{companyError}</p>}
+        <div className="grid gap-3 sm:grid-cols-2">
           <Field label={bi("Pickup", "ලබාගැනීම")}><input required value={draft.pickup_name} onChange={(event) => set("pickup_name", event.target.value)} className={inputClass} /></Field>
           <Field label={bi("Pickup address", "ලබාගැනීමේ ලිපිනය")}><input value={draft.pickup_address} onChange={(event) => set("pickup_address", event.target.value)} className={inputClass} /></Field>
           <Field label={bi("Drop", "භාරදීම")}><input required value={draft.drop_name} onChange={(event) => set("drop_name", event.target.value)} className={inputClass} /></Field>
           <Field label={bi("Drop address", "භාරදීමේ ලිපිනය")}><input value={draft.drop_address} onChange={(event) => set("drop_address", event.target.value)} className={inputClass} /></Field>
           <Field label={bi("Stop on the way", "මඟේ නැවතුම")}><input value={draft.stop_name} onChange={(event) => set("stop_name", event.target.value)} placeholder={bi("None", "නැත")} className={inputClass} /></Field>
           <Field label={bi("Cargo", "භාණ්ඩ")}><input value={draft.cargo_description} onChange={(event) => set("cargo_description", event.target.value)} className={inputClass} /></Field>
-          <div className="grid grid-cols-2 gap-2">
-            <Field label={bi("Pieces", "කෑලි")}><input value={draft.cargo_pieces} onChange={(event) => set("cargo_pieces", event.target.value)} className={inputClass} /></Field>
-            <Field label={bi("Tons", "ටොන්")}><input value={draft.cargo_weight} onChange={(event) => set("cargo_weight", event.target.value)} className={inputClass} /></Field>
-          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-4">
+          <Field label={bi("Pieces", "කෑලි")}><input value={draft.cargo_pieces} onChange={(event) => set("cargo_pieces", event.target.value)} className={inputClass} /></Field>
+          <Field label={bi("Tons", "ටොන්")}><input value={draft.cargo_weight} onChange={(event) => set("cargo_weight", event.target.value)} className={inputClass} /></Field>
           <Field label={bi("Date", "දිනය")}><input type="date" value={draft.scheduled_on} onChange={(event) => set("scheduled_on", event.target.value)} className={inputClass} /></Field>
           <Field label={bi("Window", "වේලාව")}><input value={draft.window_label} onChange={(event) => set("window_label", event.target.value)} placeholder={bi("By noon", "දහවලට පෙර")} className={inputClass} /></Field>
-        </Panel>
+        </div>
+      </Panel>
 
-        <Panel className="p-4">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-[#6f746e]">{bi("Distance", "දුර")}</p>
-          <h2 className="font-display text-2xl font-semibold uppercase">{bi("Range panel", "පරාස පැනලය")}</h2>
-          <p className="mt-1 text-xs text-[#6f746e]">
-            {bi("Typed kilometres win over the slider. The band fills the rate until you type over it.", "ටයිප් කළ කිලෝමීටර් ස්ලයිඩරයට වඩා ගනී. ඔබ වෙනස් කරන තුරු පරාසය ගාස්තුව පුරවයි.")}
-          </p>
-          <div className="mt-3 grid gap-2 sm:grid-cols-4">
-            {bands.map((band) => {
-              const on = (active?.key ?? "") === band.key;
-              return (
-                <div key={band.key} className={`border p-2 text-left ${on ? "border-[#20221f] bg-[#20221f] text-white" : "border-[#d7d3c8] bg-white"}`}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      set("band_key", band.key);
-                      if (!rateTouched) set("rate_per_km", String(moneyNumber(band.rate_per_km)));
-                    }}
-                    className="w-full text-left"
-                  >
-                    <p className="font-display text-sm font-semibold uppercase">{BAND_SI[band.key] ? bi(band.name, BAND_SI[band.key]) : band.name}</p>
-                    <p className={`text-[10px] ${on ? "text-white/70" : "text-[#6f746e]"}`}>{band.min_km}–{band.max_km} km</p>
-                    <p className="mt-1 text-xs font-bold">Rs {moneyNumber(band.rate_per_km)}</p>
-                  </button>
-                  {on && (
-                    <div className="mt-3">
-                      <div className="relative h-1 bg-white/25">
-                        <i className="absolute inset-y-0 left-0 bg-[#f5c842]" style={{ width: `${slider.left}%` }} />
-                        <i className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 border-2 border-[#f5c842] bg-white" style={{ left: `${slider.left}%` }} />
-                      </div>
-                      <input
-                        type="range"
-                        min={band.min_km}
-                        max={band.max_km}
-                        value={Math.min(Number(band.max_km), Math.max(Number(band.min_km), km || Number(band.min_km)))}
-                        onChange={(event) => applyKm(event.target.value, true)}
-                        className="mt-2 w-full"
-                      />
-                      <div className="flex justify-between text-[10px] text-white/60">
-                        <span>{band.min_km}</span>
-                        <span>{band.max_km}</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          <div className="mt-3 grid gap-2 sm:grid-cols-3">
-            <Field label={bi("Kilometres", "කිලෝමීටර්")}><input value={draft.distance_km} onChange={(event) => applyKm(event.target.value)} className={inputClass} /></Field>
-            <Field label={bi("Charge per km", "කිලෝමීටරයක ගාස්තුව")}>
-              <input value={draft.rate_per_km} onChange={(event) => { setRateTouched(true); set("rate_per_km", event.target.value); }} className={inputClass} />
-            </Field>
-            <Field label={bi("Freight", "ප්‍රවාහන ගාස්තුව")}><input readOnly value={freight ? freight.toLocaleString("en-LK") : ""} className={inputClass} /></Field>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-4 text-xs">
-            <label className="flex items-center gap-2"><input type="checkbox" checked={draft.count_return_fuel} onChange={(event) => set("count_return_fuel", event.target.checked)} /> {bi("Count the return in fuel", "ආපසු ඒම ඉන්ධනයට ගණන් කරන්න")}</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={draft.bill_return} onChange={(event) => set("bill_return", event.target.checked)} /> {bi("Bill the return kilometres", "ආපසු කිලෝමීටර් බිල් කරන්න")}</label>
-          </div>
-          <div className="mt-3 grid gap-2 sm:grid-cols-4">
-            <Field label={bi("Loading", "පැටවීම")}><input value={draft.loading_charge} onChange={(event) => set("loading_charge", event.target.value)} className={inputClass} /></Field>
-            <Field label={bi("Unloading", "බාගැනීම")}><input value={draft.unloading_charge} onChange={(event) => set("unloading_charge", event.target.value)} className={inputClass} /></Field>
-            <Field label={bi("Waiting", "රැඳීම")}><input value={draft.waiting_charge} onChange={(event) => set("waiting_charge", event.target.value)} className={inputClass} /></Field>
-            <Field label={bi("Extra lorry", "අමතර ලොරිය")}><input value={draft.extra_lorry_charge} onChange={(event) => set("extra_lorry_charge", event.target.value)} className={inputClass} /></Field>
-          </div>
-          {minimum > 0 && <p className="mt-2 text-xs text-[#6f746e]">{bi(`This band has a minimum charge of ${money(minimum)}.`, `මෙම පරාසයේ අවම ගාස්තුව ${money(minimum)}.`)}</p>}
-        </Panel>
-
-        <Panel className="flex flex-col bg-[#20221f] p-4 text-white">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-[#f5c842]">{bi("Company, so far", "සමාගම, මේ වන විට")}</p>
-          <p className="mt-2 font-display text-3xl font-semibold uppercase">{money(customerTotal)}</p>
-          <div className="mt-3 space-y-1 text-xs text-white/80">
-            <Row label={bi("Freight", "ප්‍රවාහන ගාස්තුව")} value={freight} />
-            <Row label={bi("Loading", "පැටවීම")} value={moneyNumber(draft.loading_charge)} />
-            <Row label={bi("Unloading", "බාගැනීම")} value={moneyNumber(draft.unloading_charge)} />
-            <Row label={bi("Waiting", "රැඳීම")} value={moneyNumber(draft.waiting_charge)} />
-            <Row label={bi("Extra lorry", "අමතර ලොරිය")} value={moneyNumber(draft.extra_lorry_charge)} />
-          </div>
-          <p className="mt-auto pt-4 text-[11px] text-white/60">{bi("Trip cost and margin appear once a driver charge or fuel figure is saved.", "රියදුරු ගාස්තුව හෝ ඉන්ධන අගයක් සුරකින විට ගමන් වියදම සහ ලාභය පෙනේ.")}</p>
-        </Panel>
-      </div>
-
-      <Panel className="space-y-3 p-4">
+      <Panel className="space-y-4 p-6 sm:p-8">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="font-display text-xl font-semibold uppercase">{bi("Lorries on this order", "මෙම ඇණවුමේ ලොරි")}</h2>
-            <p className="text-xs text-[#6f746e]">{bi("Assign a lorry and this draft becomes accepted. Leave the lorry empty and it stays a draft. Add a driver, then a helper and a charge for each extra person.", "ලොරියක් ලබා දුන් විට මෙය පිළිගත් ඇණවුමක් වේ. ලොරිය හිස්ව තැබුවොත් කටු සටහනක් ලෙස පවතී. රියදුරෙකු එක් කර, එක් එක් අමතර පුද්ගලයාට සහායකයෙකු සහ ගාස්තුවක් එක් කරන්න.")}</p>
+            <p className="mt-1 text-sm text-[#6f746e]">{bi("Choose a lorry and this order is accepted. Leave it empty and it stays a draft.", "ලොරියක් තෝරන විට ඇණවුම පිළිගනී. හිස්ව තැබුවොත් කටු සටහනක් ලෙස පවතී.")}</p>
           </div>
           <button
             type="button"
             className="text-xs font-bold text-[#167c73]"
             onClick={() => setDraft((current) => ({
               ...current,
-              assignments: [...current.assignments, { lorry_id: "", cargo_note: "", fuel_litres: "", fuel_price: "", fuel_is_lump: false, toll: "", other_cost: "", crew: [emptyCrew("driver")] }],
+              assignments: [...current.assignments, emptyAssignment()],
             }))}
           >
             + {bi("Add another lorry", "තව ලොරියක් එක් කරන්න")}
@@ -466,7 +431,6 @@ export function DeliveryOrderForm({
         )}
         {draft.assignments.map((row, index) => {
           const lorry = yard.find((item) => String(item.id) === row.lorry_id);
-          const suggested = suggestLitres(km, lorry?.km_per_litre, draft.count_return_fuel);
           return (
             <div key={index} className="border border-[#e2ded4] p-3">
               <div className="grid gap-2 md:grid-cols-[1.4fr_1fr_auto]">
@@ -475,7 +439,7 @@ export function DeliveryOrderForm({
                     <option value="">{bi("Choose a lorry", "ලොරියක් තෝරන්න")}</option>
                     {yard.map((item) => (
                       <option key={item.id} value={item.id} disabled={item.status === "maintenance" || Boolean(item.busy_order)}>
-                        {item.plate} · {BODY_LABEL[item.body] ?? item.body}
+                        {item.plate} · {BODY_LABEL[item.body] ?? item.body}{item.trunk_ft ? ` · ${trunkLabel(item.trunk_ft)}` : ""}
                         {item.status === "maintenance" ? ` · ${bi("maintenance", "අලුත්වැඩියාව")}` : item.busy_order ? ` · ${bi("busy", "කාර්යබහුල")} ${item.busy_order.number}` : ` · ${bi("free", "නිදහස්")}`}
                       </option>
                     ))}
@@ -496,7 +460,7 @@ export function DeliveryOrderForm({
                       className={inputClass}
                     >
                       <option value="">{member.role === "driver" ? bi("Choose a driver", "රියදුරෙකු තෝරන්න") : bi("Choose a helper", "සහායකයෙකු තෝරන්න")}</option>
-                      {crew.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+                      {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
                     </select>
                     <input value={member.charge} onChange={(event) => updateAssignment(index, { crew: row.crew.map((line, i) => i === crewIndex ? { ...line, charge: event.target.value } : line) })} placeholder={bi("Charge", "ගාස්තුව")} className={inputClass} />
                     {member.role === "helper" && (
@@ -506,30 +470,62 @@ export function DeliveryOrderForm({
                 ))}
                 <button type="button" className="text-xs font-bold text-[#167c73]" onClick={() => updateAssignment(index, { crew: [...row.crew, emptyCrew("helper")] })}>+ {bi("Add helper and a charge", "සහායකයෙකු සහ ගාස්තුවක් එක් කරන්න")}</button>
               </div>
-              <div className="mt-3 grid gap-2 sm:grid-cols-4">
-                <Field label={bi("Fuel litres", "ඉන්ධන ලීටර්")}><input value={row.fuel_litres} onChange={(event) => updateAssignment(index, { fuel_litres: event.target.value, fuel_is_lump: false })} className={inputClass} /></Field>
-                <Field label={bi("Price per litre", "ලීටරයක මිල")}><input value={row.fuel_price} onChange={(event) => updateAssignment(index, { fuel_price: event.target.value, fuel_is_lump: false })} className={inputClass} /></Field>
-                <Field label={bi("Toll", "මාර්ග ගාස්තුව")}><input value={row.toll} onChange={(event) => updateAssignment(index, { toll: event.target.value })} className={inputClass} /></Field>
-                <Field label={bi("Other", "වෙනත්")}><input value={row.other_cost} onChange={(event) => updateAssignment(index, { other_cost: event.target.value })} className={inputClass} /></Field>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <Field label={bi("Kilometres travelled", "ගමන් කළ කිලෝමීටර්")}>
+                  <input value={row.actual_km} onChange={(event) => updateAssignment(index, { actual_km: event.target.value })} className={inputClass} />
+                </Field>
+                <p className="self-end text-xs text-[#6f746e]">
+                  {bi("Lorry rate", "ලොරි ගාස්තුව")} Rs {moneyNumber(lorry?.rate_per_km)} / km
+                  {moneyNumber(row.actual_km) > 0 ? ` · ${money(moneyNumber(row.actual_km) * moneyNumber(lorry?.rate_per_km))}` : ""}
+                </p>
+                <Field label={bi("Batta allowance", "බත්ත දීමනාව")}>
+                  <input value={row.batta} onChange={(event) => updateAssignment(index, { batta: event.target.value })} className={inputClass} />
+                </Field>
+                <label className="flex items-end gap-2 pb-2 text-xs">
+                  <input type="checkbox" checked={row.company_pays_batta} onChange={(event) => updateAssignment(index, { company_pays_batta: event.target.checked })} />
+                  {bi("Company pays batta", "සමාගම බත්ත ගෙවයි")}
+                </label>
+                <Field label={bi("Advance", "අත්තිකාරම්")}>
+                  <input value={row.advance} onChange={(event) => updateAssignment(index, { advance: event.target.value })} className={inputClass} />
+                </Field>
+                <Field label={bi("Fuel cost", "ඉන්ධන වියදම")}>
+                  <input value={row.fuel_amount} onChange={(event) => updateAssignment(index, { fuel_amount: event.target.value })} className={inputClass} />
+                </Field>
+                <label className="flex items-end gap-2 pb-2 text-xs sm:col-span-2">
+                  <input type="checkbox" checked={row.company_pays_fuel} onChange={(event) => updateAssignment(index, { company_pays_fuel: event.target.checked })} />
+                  {bi("Company pays fuel", "සමාගම ඉන්ධන ගෙවයි")}
+                </label>
+                <Field label={bi("Hours worked", "වැඩ කළ පැය")}>
+                  <input value={row.hours_worked} onChange={(event) => updateAssignment(index, { hours_worked: event.target.value })} className={inputClass} />
+                </Field>
+                <Field label={bi("OT per hour", "පැයක අතිකාල ගාස්තුව")}>
+                  <input value={row.ot_hourly_rate} onChange={(event) => updateAssignment(index, { ot_hourly_rate: event.target.value })} className={inputClass} />
+                </Field>
               </div>
-              {suggested != null && <p className="mt-2 text-xs text-[#6f746e]">{bi(`Suggested ${suggested} L for this lorry${draft.count_return_fuel ? ", including the return" : ""}. It is saved only when you type the litres and the price.`, `මෙම ලොරියට යෝජිත ${suggested} L${draft.count_return_fuel ? ", ආපසු ඒම සමඟ" : ""}. ලීටර් සහ මිල ටයිප් කළ විට පමණක් සුරැකේ.`)}</p>}
+              {moneyNumber(row.hours_worked) > 9 && (
+                <p className="mt-2 text-xs text-[#6f746e]">
+                  {bi(
+                    `OT ${Math.round((moneyNumber(row.hours_worked) - 9) * 100) / 100} h × Rs ${moneyNumber(row.ot_hourly_rate)} = ${money((moneyNumber(row.hours_worked) - 9) * moneyNumber(row.ot_hourly_rate))}`,
+                    `අතිකාල ${Math.round((moneyNumber(row.hours_worked) - 9) * 100) / 100} පැය`,
+                  )}
+                </p>
+              )}
+              <p className="mt-2 text-xs text-[#6f746e]">{bi("Checked means the company pays it and it is added to the bill. Unchecked batta is deducted from the driver's salary. Unchecked fuel stays an expense.", "සලකුණු කළ විට සමාගම ගෙවන අතර බිලට එකතු වේ. සලකුණු නොකළ බත්ත රියදුරු වැටුපෙන් අඩු වේ. සලකුණු නොකළ ඉන්ධන වියදමක් ලෙස පවතී.")}</p>
             </div>
           );
         })}
       </Panel>
 
       {error && <ErrorMessage message={error} />}
-      <div className="flex flex-wrap gap-2">
-        <button disabled={saving} className={buttonClass} type="submit">{saving ? bi("Saving...", "සුරකිමින්...") : showConfirm ? bi("Save draft", "කටු සටහන සුරකින්න") : bi("Save order", "ඇණවුම සුරකින්න")}</button>
+      <div className="flex flex-wrap gap-2 xl:col-span-2">
+        <button disabled={saving} className="inline-flex h-9 items-center bg-[#20221f] px-4 text-xs font-semibold text-white disabled:opacity-50" type="submit">
+          {saving ? bi("Saving...", "සුරකිමින්...") : hasLorry || !showConfirm ? bi("Save order", "ඇණවුම සුරකින්න") : bi("Save draft", "කටු සටහන සුරකින්න")}
+        </button>
       </div>
     </form>
   );
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="block text-[10px] font-bold uppercase tracking-wide text-[#6f746e]">{label}<span className="mt-1 block font-normal normal-case tracking-normal text-[#20221f]">{children}</span></label>;
-}
-
-function Row({ label, value }: { label: string; value: number }) {
-  return <div className="flex justify-between border-b border-white/10 py-1"><span>{label}</span><span>{money(value)}</span></div>;
+  return <label className="block text-xs font-bold uppercase tracking-wide text-[#6f746e]">{label}<span className="mt-1.5 block font-normal normal-case tracking-normal text-[#20221f]">{children}</span></label>;
 }

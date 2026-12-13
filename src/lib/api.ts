@@ -4,9 +4,8 @@ function resolveApiUrl(): string {
   try {
     const api = new URL(configured, window.location.origin);
     const pageHost = window.location.hostname;
-    const apiIsLoopback = api.hostname === "localhost" || api.hostname === "127.0.0.1";
     const pageIsLoopback = pageHost === "localhost" || pageHost === "127.0.0.1";
-    if (apiIsLoopback && !pageIsLoopback) {
+    if (!pageIsLoopback) {
       api.hostname = pageHost;
     }
     return api.toString().replace(/\/$/, "");

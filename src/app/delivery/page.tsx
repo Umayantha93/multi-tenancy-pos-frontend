@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ErrorMessage, PageState, Panel } from "@/components/ui";
 import { api, money } from "@/lib/api";
-import { BODY_LABEL, DeliveryOrder, Lorry, STATUS_LABEL, statusClass } from "@/lib/delivery";
+import { BODY_LABEL, DeliveryOrder, Lorry, STATUS_LABEL, statusClass, trunkLabel } from "@/lib/delivery";
 
 type Today = {
   ongoing: number;
@@ -71,7 +71,7 @@ export default function DeliveryTodayPage() {
                     {lorry.busy_order ? "Out" : lorry.status === "maintenance" ? "Maintenance" : "Free"}
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-[#6f746e]">{BODY_LABEL[lorry.body] ?? lorry.body} · {lorry.capacity_ton} ton{lorry.busy_order ? ` · ${lorry.busy_order.number}` : ""}</p>
+                <p className="mt-1 text-xs text-[#6f746e]">{BODY_LABEL[lorry.body] ?? lorry.body}{lorry.trunk_ft ? ` · ${trunkLabel(lorry.trunk_ft)}` : ""} · {lorry.capacity_ton} ton{lorry.busy_order ? ` · ${lorry.busy_order.number}` : ""}</p>
               </Panel>
             ))}
           </div>
