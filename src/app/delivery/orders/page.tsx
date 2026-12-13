@@ -10,20 +10,16 @@ import { DeliveryOrder, STATUS_LABEL, statusClass } from "@/lib/delivery";
 
 const STATUSES = ["draft", "accepted", "ongoing", "completed", "settled", "cancelled"] as const;
 
-type TodayTrip = { id: number; number: string; pickup_name: string; drop_name: string };
-
 type OrdersPage = {
   data: DeliveryOrder[];
   current_page: number;
   last_page: number;
   total: number;
   counts: Record<string, number>;
-  start_ongoing?: TodayTrip[];
 };
 
 export default function DeliveryOrdersPage() {
   const [orders, setOrders] = useState<DeliveryOrder[] | null>(null);
-  const [startOngoing, setStartOngoing] = useState<TodayTrip[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [total, setTotal] = useState(0);
   const [lastPage, setLastPage] = useState(1);
@@ -41,8 +37,6 @@ export default function DeliveryOrdersPage() {
   const activePage = seenFilter === filterKey ? page : 1;
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [starting, setStarting] = useState<number | null>(null);
-  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 250);
@@ -61,48 +55,16 @@ export default function DeliveryOrdersPage() {
         setCounts(result.counts ?? {});
         setTotal(result.total);
         setLastPage(result.last_page);
-        setStartOngoing(result.start_ongoing ?? []);
         setError("");
       })
       .catch((caught) => setError(caught instanceof Error ? caught.message : "Unable to load orders."))
       .finally(() => setLoading(false));
-  }, [activePage, query, status, on, reload]);
-
-  async function startTrip(id: number) {
-    setStarting(id);
-    setError("");
-    try {
-      await api(`/delivery/orders/${id}/status`, {
-        method: "POST",
-        body: JSON.stringify({ status: "ongoing" }),
-      });
-      setReload((value) => value + 1);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to start this delivery.");
-    } finally {
-      setStarting(null);
-    }
-  }
+  }, [activePage, query, status, on]);
 
   const allCount = Object.values(counts).reduce((sum, count) => sum + Number(count), 0);
 
   return (
     <AppShell title="Orders" eyebrow="Dispatch" action={<Link href="/delivery/orders/new" className="inline-flex h-8 items-center bg-[#f5c842] px-3 text-[11px] font-semibold">New order</Link>}>
-      {startOngoing.length > 0 && (
-        <div className="mb-4 border border-[#f5c842] bg-[#f5c842]/30 px-4 py-3">
-          <p className="text-sm font-semibold">These deliveries are dated today. Start them as ongoing?</p>
-          <ul className="mt-2 space-y-2">
-            {startOngoing.map((trip) => (
-              <li key={trip.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span><span className="font-semibold">{trip.number}</span> · {trip.pickup_name} → {trip.drop_name}</span>
-                <button type="button" disabled={starting === trip.id} onClick={() => startTrip(trip.id)} className="inline-flex h-7 items-center bg-[#20221f] px-2 text-[11px] font-semibold text-white disabled:opacity-50">
-                  {starting === trip.id ? "Starting..." : "Start ongoing"}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <label className="relative block min-w-56 max-w-md flex-1">
           <span className="mb-1 block text-[10px] font-bold uppercase text-[#6f746e]">Search</span>
