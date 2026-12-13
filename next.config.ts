@@ -15,10 +15,13 @@ function lanAddress(): string | null {
   return home[0] ?? other[0] ?? null;
 }
 
-// 127.0.0.1:8000 belongs to another Laravel app. The POS listens on every
-// interface, so the browser must call this machine's current network address.
-const lan = lanAddress();
-process.env.NEXT_PUBLIC_API_URL = lan ? `http://${lan}:8000/api` : "http://127.0.0.1:8000/api";
+// Local dev only. 127.0.0.1:8000 belongs to another Laravel app, and the POS
+// listens on every interface, so the browser must call this machine's current
+// network address. Production builds keep NEXT_PUBLIC_API_URL from .env.production.
+const lan = process.env.NODE_ENV === "production" ? null : lanAddress();
+if (process.env.NODE_ENV !== "production") {
+  process.env.NEXT_PUBLIC_API_URL = lan ? `http://${lan}:8000/api` : "http://127.0.0.1:8000/api";
+}
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: lan ? [lan] : [],

@@ -1,16 +1,36 @@
+function isLoopback(hostname: string) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
+}
+
+function isPrivateHost(hostname: string) {
+  return isLoopback(hostname)
+    || /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname)
+    || /^192\.168\.\d{1,3}\.\d{1,3}$/.test(hostname)
+    || /^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(hostname);
+}
+
 function resolveApiUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api";
-  if (typeof window === "undefined") return configured;
+  const configured = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000/api";
+  if (typeof window === "undefined") return configured.replace(/\/$/, "");
   try {
     const api = new URL(configured, window.location.origin);
     const pageHost = window.location.hostname;
-    const pageIsLoopback = pageHost === "localhost" || pageHost === "127.0.0.1";
-    if (!pageIsLoopback) {
+
+    // A phone on the LAN should call the machine that served this page, still on :8000.
+    if (isPrivateHost(pageHost) && !isLoopback(pageHost) && isPrivateHost(api.hostname)) {
       api.hostname = pageHost;
+      return api.toString().replace(/\/$/, "");
     }
+
+    // An HTTPS page cannot call http://iubits.cc:8000. Port 8000 is not public;
+    // the live API is https://api.<host>/api.
+    if (window.location.protocol === "https:" && (api.protocol === "http:" || isPrivateHost(api.hostname))) {
+      return `https://api.${pageHost}/api`;
+    }
+
     return api.toString().replace(/\/$/, "");
   } catch {
-    return configured;
+    return configured.replace(/\/$/, "");
   }
 }
 
