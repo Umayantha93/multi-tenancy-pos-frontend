@@ -22,9 +22,11 @@ function resolveApiUrl(): string {
       return api.toString().replace(/\/$/, "");
     }
 
-    // An HTTPS page cannot call http://iubits.cc:8000. Port 8000 is not public;
-    // the live API is https://api.<host>/api.
-    if (window.location.protocol === "https:" && (api.protocol === "http:" || isPrivateHost(api.hostname))) {
+    // Live and demo stay on their own APIs:
+    // https://iubits.cc -> https://api.iubits.cc/api
+    // https://demo.iubits.cc -> https://api.demo.iubits.cc/api
+    // Never http://<host>:8000, and never the other environment.
+    if (!isPrivateHost(pageHost) && window.location.protocol === "https:") {
       return `https://api.${pageHost}/api`;
     }
 
