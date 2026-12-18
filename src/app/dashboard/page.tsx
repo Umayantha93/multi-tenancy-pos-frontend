@@ -64,7 +64,7 @@ export default function DashboardPage() {
     can("billing") && data.open_vehicle_jobs != null && data.open_appliance_jobs != null && ["Open vehicle jobs", String(data.open_vehicle_jobs), ReceiptText, "#20221f"],
     can("billing") && data.open_vehicle_jobs != null && data.open_appliance_jobs != null && ["Open appliance jobs", String(data.open_appliance_jobs), Wrench, "#167c73"],
     can("billing") && data.open_vehicle_jobs == null && [profile.openBillsLabel, String(data.open_bills ?? 0), ReceiptText, "#20221f"],
-    (can("parts_inventory") || can("product_catalog")) && [profile.type === "paint" ? "Low stock colours" : "Low stock items", String(data.low_stock_parts ?? 0), Boxes, "#b84837"],
+    (can("parts_inventory") || can("product_catalog")) && [profile.type === "paint" ? "Low stock colours" : profile.type === "wholesale" ? "Low stock (under 50)" : "Low stock items", String(data.low_stock_parts ?? 0), Boxes, "#b84837"],
     can("balance_sheet") && ["Monthly profit", money(data.monthly_profit ?? 0), TrendingUp, (data.monthly_profit ?? 0) >= 0 ? "#167c73" : "#b84837"],
   ].filter(Boolean) as Array<[string, string, typeof Banknote, string]> : [];
 

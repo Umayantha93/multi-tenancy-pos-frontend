@@ -8,7 +8,7 @@ import { AppShell } from "@/components/app-shell";
 import { buttonClass, ConfirmModal, ErrorMessage, inputClass, PageState, Panel, SuccessMessage } from "@/components/ui";
 import { API_URL, api, currentFeatures, currentUser, mediaUrl, money } from "@/lib/api";
 import { useBusinessProfile } from "@/lib/use-business-profile";
-import { usesStoreCounter } from "@/lib/business-profiles";
+import { isLowStock, usesStoreCounter } from "@/lib/business-profiles";
 import { StickerPrintButton } from "@/components/sticker-print";
 import { formatStockQty, formatStockNumber, normalizeStockUnit, STOCK_UNIT_OPTIONS, stockAllowsDecimal, stockUnitLabel, type StockUnit } from "@/lib/stock-unit";
 
@@ -99,7 +99,6 @@ function PartsPageInner() {
   const isPaint = profile.type === "paint";
   const isStore = usesStoreCounter(profile.type);
   const isGarage = profile.type === "garage";
-  const lowStockAt = isPaint ? 250 : 5;
   const itemNoun = isPaint ? "colour" : isStore ? "item" : "part";
 
   const load = useCallback((term: string, pageNum: number) => {
@@ -525,7 +524,7 @@ function PartsPageInner() {
                         <p className="text-[10px] font-bold uppercase text-[#167c73]">{[part.brand, part.type, part.subcategory].filter(Boolean).join(" · ")}</p>
                         <h2 className="mt-1 truncate font-display text-lg font-semibold uppercase leading-none">{part.name}</h2>
                       </div>
-                      <span className={`shrink-0 px-1.5 py-0.5 text-[10px] font-bold ${part.stock_qty <= lowStockAt ? "bg-[#b84837]/10 text-[#b84837]" : "bg-[#167c73]/10 text-[#167c73]"}`}>
+                      <span className={`shrink-0 px-1.5 py-0.5 text-[10px] font-bold ${isLowStock(profile.type, Number(part.stock_qty)) ? "bg-[#b84837]/10 text-[#b84837]" : "bg-[#167c73]/10 text-[#167c73]"}`}>
                         {formatStockQty(part.stock_qty, part.stock_unit, isPaint)}
                       </span>
                     </div>

@@ -1247,6 +1247,7 @@ export default function TenantDetailPage() {
             <p className="mt-2 text-sm text-[#6f746e]">
               Only modules that fit this business type are shown. Disabling one removes it from that business sidebar immediately.
               {tenant.business_type === "store" ? " Repair and Warranties are optional modules." : ""}
+              {tenant.business_type === "wholesale" ? " Credit customers, owner profit split, and low stock under 50 are part of this business." : ""}
               {tenant.business_type === "mobile_shop" ? " Sales, repairs, and warranties are on by default." : ""}
               {tenant.business_type === "garage" ? " Admit vehicle can be repair, service, or both. Nested ticks sit under that module." : ""}
               {tenant.business_type === "ac_service" ? " Vehicle jobs are repairs. Appliance jobs can be repair or service, and sit under Admit vehicle." : ""}

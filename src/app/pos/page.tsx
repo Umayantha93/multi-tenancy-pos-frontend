@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ScanBarcode, Trash2, X } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ErrorMessage, PageState, Panel, QtyStepper, buttonClass, inputClass } from "@/components/ui";
@@ -15,7 +15,8 @@ import { useT } from "@/lib/locale";
 type Part = { id: number; name: string; sku?: string | null; barcode?: string | null; brand?: string; price: string; pending_price?: string | null; pending_price_at_qty?: string | number | null; stock_qty: number; serialized?: boolean };
 type Product = { id: number; name: string; sku: string | null; size: string | null; color: string | null; price: string; stock_qty: number };
 type WarrantyCover = "" | "months" | "years" | "custom";
-type CartLine = { id: number; name: string; detail: string; price: number; pendingPrice?: number | null; pendingAtQty?: number | null; stock: number; quantity: number; warrantyCover?: WarrantyCover; warrantyAmount?: number; warrantyUntil?: string; serialized?: boolean; serials?: string[] };
+type CartLine = { id: number; name: string; detail: string; price: number; pendingPrice?: number | null; pendingAtQty?: number | null; stock: number; quantity: number; warrantyCover?: WarrantyCover; warrantyAmount?: number; warrantyUntil?: string; serialized?: boolean; serials?: string[]; agreed?: boolean };
+type CreditCustomer = { id: number; name: string; phone?: string | null; credit_limit?: string | number | null; payment_terms_days?: number | null; outstanding_balance?: string | number; area?: string | null };
 
 function lineLayers(line: CartLine) {
   if (line.serialized) return [{ quantity: line.quantity, unitPrice: line.price }];
@@ -59,6 +60,9 @@ export default function PosPage() {
   const profile = useBusinessProfile();
   const t = useT();
   const isStore = usesStoreCounter(profile.type);
+  const isWholesale = profile.type === "wholesale";
+  const presetCustomerId = useSearchParams().get("customer_id");
+  const isOwner = currentUser()?.role === "business_owner";
   const [sessionReady, setSessionReady] = useState(false);
   const [items, setItems] = useState<CartLine[]>([]);
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -68,6 +72,12 @@ export default function PosPage() {
   const [saving, setSaving] = useState(false);
   const [discount, setDiscount] = useState("");
   const [payLater, setPayLater] = useState(false);
+  const [onCredit, setOnCredit] = useState(false);
+  const [overrideLimit, setOverrideLimit] = useState(false);
+  const [buyer, setBuyer] = useState<CreditCustomer | null>(null);
+  const [buyerQuery, setBuyerQuery] = useState("");
+  const [buyerHits, setBuyerHits] = useState<CreditCustomer[]>([]);
+  const [lastPrices, setLastPrices] = useState<Record<number, number>>({});
   const [tendered, setTendered] = useState("");
   const scanRef = useRef<HTMLInputElement>(null);
   const canWarranty = sessionReady && isStore && currentFeatures().includes("warranties");
@@ -80,6 +90,56 @@ export default function PosPage() {
     }
     setSessionReady(true);
   }, [router]);
+
+  useEffect(() => {
+    if (!isWholesale || !presetCustomerId) return;
+    api<CreditCustomer>(`/customers/${presetCustomerId}`)
+      .then((customer) => {
+        setBuyer(customer);
+        setOnCredit(true);
+      })
+      .catch(() => undefined);
+  }, [isWholesale, presetCustomerId]);
+
+  useEffect(() => {
+    if (!isWholesale || buyer) return;
+    const term = buyerQuery.trim();
+    if (term.length < 2) {
+      setBuyerHits([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      api<{ data: CreditCustomer[] }>(`/customers?search=${encodeURIComponent(term)}&per_page=8`)
+        .then((result) => setBuyerHits(result.data))
+        .catch(() => setBuyerHits([]));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [buyer, buyerQuery, isWholesale]);
+
+  useEffect(() => {
+    if (!isWholesale) return;
+    setCart((lines) => lines.map((line) => {
+      const last = lastPrices[line.id];
+      if (last == null) return line;
+      return { ...line, price: last, pendingPrice: null, pendingAtQty: null, agreed: true };
+    }));
+  }, [isWholesale, lastPrices]);
+
+  useEffect(() => {
+    if (!isWholesale || !buyer) {
+      setLastPrices({});
+      return;
+    }
+    api<{ data: Array<{ part_id: number; unit_price: string }> }>(`/customers/${buyer.id}/last-prices`)
+      .then((result) => {
+        const next: Record<number, number> = {};
+        result.data.forEach((row) => {
+          next[row.part_id] = Number(row.unit_price);
+        });
+        setLastPrices(next);
+      })
+      .catch(() => setLastPrices({}));
+  }, [buyer, isWholesale]);
 
   useEffect(() => {
     if (!sessionReady) return;
@@ -103,9 +163,17 @@ export default function PosPage() {
   const discountAmount = Math.min(Math.max(0, Number(discount || 0)), subtotal);
   const total = Math.max(0, subtotal - discountAmount);
   const tenderedAmount = Number(tendered || 0);
-  const changeDue = !payLater && tenderedAmount > total ? tenderedAmount - total : 0;
+  const changeDue = !payLater && !onCredit && tenderedAmount > total ? tenderedAmount - total : 0;
+  const creditLimit = buyer?.credit_limit == null || buyer.credit_limit === "" ? null : Number(buyer.credit_limit);
+  const outstanding = Number(buyer?.outstanding_balance ?? 0);
+  const overLimit = Boolean(isWholesale && onCredit && creditLimit != null && outstanding + total > creditLimit + 0.001);
+  const terms = buyer?.payment_terms_days ?? 30;
 
   function add(item: CartLine) {
+    const last = isWholesale ? lastPrices[item.id] : undefined;
+    if (last != null) {
+      item = { ...item, price: last, pendingPrice: null, pendingAtQty: null, agreed: true };
+    }
     if (item.serialized && (!item.serials || item.serials.length === 0)) {
       setError(t("serials.need_imei"));
       return;
@@ -132,6 +200,10 @@ export default function PosPage() {
       return [...lines, { ...item, quantity: 1 }];
     });
     setError("");
+  }
+
+  function setPrice(id: number, price: number) {
+    setCart((lines) => lines.map((line) => line.id === id ? { ...line, price, pendingPrice: null, pendingAtQty: null, agreed: true } : line));
   }
 
   function setQty(id: number, quantity: number, stock: number) {
@@ -189,6 +261,10 @@ export default function PosPage() {
   async function checkout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (cart.length === 0) return;
+    if (isWholesale && onCredit && !buyer) {
+      setError("Choose a customer before selling on credit.");
+      return;
+    }
     if (canWarranty && cart.some((line) => line.warrantyCover === "custom" && !line.warrantyUntil)) {
       setError(t("warranty.choose_end"));
       return;
@@ -209,14 +285,18 @@ export default function PosPage() {
         const sale = await api<{ bill: { id: number } }>("/part-sales", {
           method: "POST",
           body: JSON.stringify({
-            customer_name: form.get("customer_name") || null,
-            customer_phone: form.get("customer_phone") || null,
+            customer_id: buyer?.id ?? null,
+            customer_name: buyer?.name || form.get("customer_name") || null,
+            customer_phone: buyer?.phone || form.get("customer_phone") || null,
             payment_method: form.get("payment_method") || "cash",
-            payment_amount: payLater ? 0 : total,
+            payment_amount: onCredit || payLater ? 0 : total,
+            on_credit: isWholesale && onCredit,
+            override_credit_limit: isWholesale && overrideLimit,
             discount: discountAmount || null,
             items: cart.map((line) => ({
               part_id: line.id,
               quantity: line.quantity,
+              ...(line.agreed ? { unit_price: line.price } : {}),
               ...(line.serials?.length ? { serials: line.serials } : {}),
               ...(canWarranty && line.warrantyCover
                 ? line.warrantyCover === "custom"
@@ -293,6 +373,9 @@ export default function PosPage() {
                       {item.pendingPrice != null && item.stock - Number(item.pendingAtQty ?? 0) > 0.0001 && (
                         <span className="mt-0.5 block text-[10px] font-semibold text-[#167c73]">then {money(item.pendingPrice)}</span>
                       )}
+                      {isWholesale && lastPrices[item.id] != null && (
+                        <span className="mt-0.5 block text-[10px] font-semibold text-[#167c73]">Last price {money(lastPrices[item.id])}</span>
+                      )}
                     </strong>
                     <span className="text-[#6f746e]">{t("common.left", { count: item.stock })}</span>
                   </div>
@@ -315,6 +398,21 @@ export default function PosPage() {
                       <p key={index} className="tabular-nums text-[#6f746e]">{money(layer.unitPrice)} × {layer.quantity}</p>
                     ))}
                     {line.serials?.length ? <p className="mt-1 truncate text-[11px] text-[#6f746e]">{line.serials.join(" · ")}</p> : null}
+                    {isWholesale && (
+                      <label className="mt-1 flex items-center gap-2 text-[10px] font-bold uppercase text-[#6f746e]">
+                        Price
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={line.price}
+                          onChange={(event) => setPrice(line.id, Number(event.target.value))}
+                          className="h-7 w-24 border border-[#c9c5b9] bg-white px-2 text-xs font-semibold normal-case tabular-nums"
+                          aria-label={`Price for ${line.name}`}
+                        />
+                        {line.agreed && lastPrices[line.id] === line.price && <span className="font-semibold normal-case text-[#167c73]">Last price</span>}
+                      </label>
+                    )}
                   </div>
                   <div className="ml-auto flex shrink-0 items-center gap-2">
                     {!line.serials?.length && (
@@ -397,14 +495,46 @@ export default function PosPage() {
           </div>
 
           <form onSubmit={checkout} className="mt-4 space-y-3">
-            <input name="customer_name" placeholder={t("pos.customer_name")} className={inputClass} />
-            <input name="customer_phone" placeholder={t("pos.phone")} className={inputClass} />
-            <select name="payment_method" className={inputClass} disabled={payLater}>
+            {isWholesale && buyer && (
+              <div className="border border-[#d7d3c8] bg-[#fbfaf6] p-3 text-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-semibold">{buyer.name}</p>
+                    <p className="text-xs text-[#6f746e]">{buyer.phone || "No phone"}{buyer.area ? ` · ${buyer.area}` : ""}</p>
+                    <p className="mt-1 text-xs">Owes {money(outstanding)}{creditLimit != null ? ` · limit ${money(creditLimit)}` : ""}</p>
+                  </div>
+                  <button type="button" className="text-[10px] font-bold uppercase text-[#167c73]" onClick={() => { setBuyer(null); setOnCredit(false); }}>Change</button>
+                </div>
+              </div>
+            )}
+            {isWholesale && !buyer && (
+              <div>
+                <input value={buyerQuery} onChange={(event) => setBuyerQuery(event.target.value)} placeholder="Find a credit customer" className={inputClass} />
+                {buyerHits.length > 0 && (
+                  <div className="mt-1 border border-[#d7d3c8] bg-white">
+                    {buyerHits.map((hit) => (
+                      <button
+                        key={hit.id}
+                        type="button"
+                        className="block w-full px-3 py-2 text-left text-sm hover:bg-[#fbfaf6]"
+                        onClick={() => { setBuyer(hit); setBuyerHits([]); setBuyerQuery(""); }}
+                      >
+                        <span className="font-semibold">{hit.name}</span>
+                        <span className="ml-2 text-xs text-[#6f746e]">{hit.phone}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {!buyer && <input name="customer_name" placeholder={t("pos.customer_name")} className={inputClass} />}
+            {!buyer && <input name="customer_phone" placeholder={t("pos.phone")} className={inputClass} />}
+            <select name="payment_method" className={inputClass} disabled={payLater || onCredit}>
               <option value="cash">{t("method.cash")}</option>
               <option value="card">{t("method.card")}</option>
               <option value="bank_transfer">{t("method.bank_transfer")}</option>
             </select>
-            {isStore && !payLater && (
+            {isStore && !payLater && !onCredit && (
               <label className="block text-[10px] font-bold uppercase text-[#6f746e]">
                 {t("pos.cash_received")}
                 <input
@@ -424,15 +554,32 @@ export default function PosPage() {
                 <span className="tabular-nums">{money(changeDue)}</span>
               </div>
             )}
-            {isStore && (
+            {isStore && !isWholesale && (
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={payLater} onChange={(event) => setPayLater(event.target.checked)} className="size-4 accent-[#167c73]" />
                 {t("pos.pay_later")}
               </label>
             )}
+            {isWholesale && (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={onCredit} onChange={(event) => setOnCredit(event.target.checked)} className="size-4 accent-[#167c73]" />
+                Sell on credit{onCredit ? ` · due in ${terms} days` : ""}
+              </label>
+            )}
+            {overLimit && (
+              <p className="text-xs font-semibold text-[#b84837]">
+                This sale goes over the credit limit{isOwner ? ". Tick override to sell anyway." : ". An owner has to override it."}
+              </p>
+            )}
+            {isWholesale && onCredit && isOwner && (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={overrideLimit} onChange={(event) => setOverrideLimit(event.target.checked)} className="size-4 accent-[#167c73]" />
+                Owner override of the credit limit
+              </label>
+            )}
             {error && <ErrorMessage message={error} />}
             <button disabled={saving || cart.length === 0} className={`${buttonClass} h-12 w-full text-sm sm:h-8 sm:text-[11px]`}>
-              {saving ? t("pos.processing") : payLater ? t("pos.open_bill") : t("pos.complete_sale")}
+              {saving ? t("pos.processing") : onCredit ? "Sell on credit" : payLater ? t("pos.open_bill") : t("pos.complete_sale")}
             </button>
           </form>
         </Panel>
