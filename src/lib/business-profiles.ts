@@ -799,6 +799,51 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
       { value: "discount", label: "Discount", kind: "discount" },
     ],
   },
+  wholesale: {
+    type: "wholesale",
+    label: "Wholesale",
+    operationsLabel: "Wholesale",
+    billingLabel: "Sales",
+    billingSingular: "Sale",
+    openBillsLabel: "Open sales",
+    recentBillsTitle: "Latest sales",
+    recentBillsHint: "Cash sales and credit still to collect",
+    primaryCta: { href: "/pos", label: "New sale", feature: "billing" },
+    quickActions: [
+      { href: "/pos", label: "New sale", feature: "billing" },
+      { href: "/customers", label: "Credit customers", feature: "customers" },
+      { href: "/wholesale/reorder", label: "Reorder list", feature: "parts_inventory" },
+      { href: "/parts", label: "Find stock", feature: "parts_inventory" },
+      { href: "/bills", label: "Take payment", feature: "billing" },
+      { href: "/wholesale/owners", label: "Owner split", feature: "balance_sheet" },
+    ],
+    defaultFeatures: [
+      "parts_inventory", "suppliers", "purchase_orders", "customers", "billing", "bill_sms", "bill_profits",
+      "employees_management", "attendance", "payroll", "balance_sheet", "cash_up", "reports", "sold_inventory_report",
+    ],
+    moduleCatalog: [
+      { key: "billing", name: "Sales", group: "Service Intake" },
+      { key: "parts_inventory", name: "Stock", group: "Inventory" },
+      { key: "suppliers", name: "Suppliers", group: "Inventory" },
+      { key: "purchase_orders", name: "Purchase orders", group: "Inventory" },
+      ...sharedPeopleFinance.filter((m) => m.key !== "billing"),
+    ],
+    navigation: [
+      { href: "/dashboard", label: "Overview", icon: Gauge },
+      { href: "/pos", label: "New sale", icon: ShoppingBag, feature: "billing" },
+      { href: "/bills", label: "Sales", icon: ReceiptText, feature: "billing" },
+      billProfitsNav,
+      { href: "/wholesale/reorder", label: "Reorder", icon: Package, feature: "parts_inventory" },
+      { href: "/parts", label: "Stock", icon: Boxes, feature: "parts_inventory" },
+      suppliersNav,
+      { href: "/wholesale/owners", label: "Owners", icon: Percent, owner: true },
+      ...sharedNavTail,
+    ],
+    billItemTypes: [
+      { value: "part", label: "Item", kind: "stock", allowQty: true },
+      { value: "discount", label: "Discount", kind: "discount" },
+    ],
+  },
 };
 
 export const BUSINESS_TYPE_OPTIONS: Array<{ value: BusinessType; label: string }> = [
@@ -815,6 +860,7 @@ export const BUSINESS_TYPE_OPTIONS: Array<{ value: BusinessType; label: string }
   { value: "salon", label: "Salons" },
   { value: "cottage", label: "Cottages" },
   { value: "delivery", label: "Delivery" },
+  { value: "wholesale", label: "Wholesale" },
 ];
 
 /** Display-only labels stored on tenants.plan — does not gate features. */
@@ -831,6 +877,7 @@ export const PLAN_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "ac-pro", label: "A/C Pro" },
   { value: "cctv-pro", label: "CCTV Pro" },
   { value: "haul-pro", label: "Haul Pro" },
+  { value: "wholesale-pro", label: "Wholesale Pro" },
   { value: "Growth", label: "Growth" },
   { value: "Trial", label: "Trial" },
   { value: "Custom", label: "Custom" },
@@ -869,6 +916,8 @@ function matchPlan(type: BusinessType): string {
       return "paint-pro";
     case "delivery":
       return "haul-pro";
+    case "wholesale":
+      return "wholesale-pro";
     default:
       return "garage-pro";
   }
@@ -891,7 +940,13 @@ export function usesServiceAddonWorkspace(type?: string | null): boolean {
 }
 
 export function usesStoreCounter(type?: string | null): boolean {
-  return type === "store" || type === "mobile_shop";
+  return type === "store" || type === "mobile_shop" || type === "wholesale";
+}
+
+export function isLowStock(type: string | null | undefined, qty: number): boolean {
+  if (type === "wholesale") return qty < 50;
+  if (type === "paint") return qty <= 250;
+  return qty <= 5;
 }
 
 export function usesCounterHome(type?: string | null, features: string[] = []): boolean {
@@ -936,6 +991,7 @@ export function optionalFeaturesFor(type?: string | null): FeatureKey[] {
     ];
   }
   if (type === "clothing") return ["customer_display", "cash_up", "bill_whatsapp", "line_discounts", "line_vat", "sold_inventory_report"];
+  if (type === "wholesale") return ["line_discounts", "line_vat", "bill_whatsapp"];
   return ["cash_up", "bill_whatsapp", "line_discounts", "line_vat", "sold_inventory_report"];
 }
 

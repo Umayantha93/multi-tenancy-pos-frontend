@@ -128,7 +128,7 @@ export type FeatureKey =
   | "line_discounts"
   | "line_vat";
 
-export type BusinessType = "garage" | "tyre" | "device_repair" | "ac_service" | "cctv" | "paint" | "photography" | "clothing" | "salon" | "cottage" | "store" | "mobile_shop" | "delivery";
+export type BusinessType = "garage" | "tyre" | "device_repair" | "ac_service" | "cctv" | "paint" | "photography" | "clothing" | "salon" | "cottage" | "store" | "mobile_shop" | "delivery" | "wholesale";
 
 export type PhoneEntry = { label?: string; number: string };
 
