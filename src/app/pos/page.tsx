@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ScanBarcode, Trash2, X } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
@@ -56,6 +56,14 @@ function toCartLine(row: Part | Product, store: boolean, stockLabel = "Stock", s
 }
 
 export default function PosPage() {
+  return (
+    <Suspense fallback={<AppShell title="New sale"><PageState message="Loading sale..." /></AppShell>}>
+      <PosPageInner />
+    </Suspense>
+  );
+}
+
+function PosPageInner() {
   const router = useRouter();
   const profile = useBusinessProfile();
   const t = useT();
