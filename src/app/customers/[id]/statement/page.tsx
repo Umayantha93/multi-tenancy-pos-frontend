@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Printer } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ErrorMessage, PageState, buttonClass } from "@/components/ui";
-import { api, currentUser, formatDate, mediaUrl, money } from "@/lib/api";
+import { API_URL, api, currentBranchId, currentLocale, currentUser, formatDate, mediaUrl, money } from "@/lib/api";
 import { billStatusLabel } from "@/lib/bill-stamp";
 
 type Statement = {
@@ -31,6 +31,39 @@ export default function CustomerStatementPage() {
   const [customer, setCustomer] = useState<Statement | null>(null);
   const [error, setError] = useState("");
   const tenant = currentUser()?.tenant;
+  const wholesale = tenant?.business_type === "wholesale";
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
+
+  async function downloadPdf() {
+    setDownloading(true);
+    setDownloadError("");
+    try {
+      const token = localStorage.getItem("garage_token");
+      const headers = new Headers({ Accept: "application/pdf", "X-Locale": currentLocale() });
+      if (token) headers.set("Authorization", `Bearer ${token}`);
+      const branchId = currentBranchId();
+      if (branchId) headers.set("X-Branch-Id", String(branchId));
+      const response = await fetch(`${API_URL}/customers/${id}/statement/pdf`, { headers });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({ message: "Could not download the statement." }));
+        throw new Error(body.message || "Could not download the statement.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `statement-${id}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (caught) {
+      setDownloadError(caught instanceof Error ? caught.message : "Could not download the statement.");
+    } finally {
+      setDownloading(false);
+    }
+  }
   const logoUrl = mediaUrl(tenant?.logo_url || tenant?.logo);
 
   useEffect(() => {
@@ -53,11 +86,19 @@ export default function CustomerStatementPage() {
       title="Statement"
       eyebrow={customer.name}
       action={
-        <button type="button" onClick={() => window.print()} className={buttonClass}>
-          <Printer size={14} /> Print
-        </button>
+        <div className="flex gap-2">
+          {wholesale && (
+            <button type="button" onClick={downloadPdf} disabled={downloading} className={buttonClass}>
+              {downloading ? "Preparing..." : "PDF"}
+            </button>
+          )}
+          <button type="button" onClick={() => window.print()} className={buttonClass}>
+            <Printer size={14} /> Print
+          </button>
+        </div>
       }
     >
+      {downloadError && <div className="mb-5"><ErrorMessage message={downloadError} /></div>}
       <div className="no-print mb-5">
         <Link href={`/customers/${customer.id}`} className="inline-flex items-center gap-2 text-xs font-bold uppercase text-[#6f746e] hover:text-[#167c73]">
           <ArrowLeft size={14} /> Back to customer

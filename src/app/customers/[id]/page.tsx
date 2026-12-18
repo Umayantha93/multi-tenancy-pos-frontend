@@ -17,6 +17,9 @@ type CustomerDetail = {
   name: string;
   phone?: string | null;
   address?: string | null;
+  area?: string | null;
+  credit_limit?: number | string | null;
+  payment_terms_days?: number | null;
   sms_opt_in?: boolean;
   outstanding_balance?: number | string;
   outstanding_days?: number;
@@ -43,6 +46,7 @@ export default function CustomerDetailPage() {
   const [editing, setEditing] = useState(false);
   const [canWhatsapp, setCanWhatsapp] = useState(false);
   const profile = useBusinessProfile();
+  const wholesale = profile.type === "wholesale";
 
   useEffect(() => {
     setCanWhatsapp(currentFeatures().includes("bill_whatsapp"));
@@ -62,6 +66,9 @@ export default function CustomerDetailPage() {
           name: data.name,
           phone: data.phone,
           address: data.address || null,
+          area: wholesale ? data.area || null : undefined,
+          credit_limit: wholesale ? (data.credit_limit === "" ? null : data.credit_limit) : undefined,
+          payment_terms_days: wholesale && data.payment_terms_days !== "" ? Number(data.payment_terms_days) : undefined,
           sms_opt_in: data.sms_opt_in === "on",
         }),
       });
@@ -115,6 +122,11 @@ export default function CustomerDetailPage() {
                     <MessageCircle size={13} /> Remind
                   </button>
                 )}
+                {wholesale && (
+                  <Link href={`/pos?customer_id=${customer.id}`} className="flex h-8 items-center bg-[#f5c842] px-3 text-xs font-bold uppercase">
+                    Sell on credit
+                  </Link>
+                )}
                 <Link href={`/customers/${customer.id}/statement`} className="flex h-8 items-center gap-1 border border-[#d7d3c8] px-3 text-xs font-bold uppercase">
                   <Printer size={13} /> Statement
                 </Link>
@@ -128,6 +140,13 @@ export default function CustomerDetailPage() {
                 <label className="text-xs font-bold uppercase">Name<input name="name" defaultValue={customer.name} className={`${inputClass} mt-2`} /></label>
                 <label className="text-xs font-bold uppercase">Phone<input name="phone" defaultValue={customer.phone ?? ""} className={`${inputClass} mt-2`} /></label>
                 <label className="text-xs font-bold uppercase">Address<input name="address" defaultValue={customer.address ?? ""} className={`${inputClass} mt-2`} /></label>
+                {wholesale && (
+                  <>
+                    <label className="text-xs font-bold uppercase">Area<input name="area" defaultValue={customer.area ?? ""} className={`${inputClass} mt-2`} /></label>
+                    <label className="text-xs font-bold uppercase">Credit limit<input name="credit_limit" type="number" min="0" step="0.01" defaultValue={customer.credit_limit ?? ""} placeholder="No cap" className={`${inputClass} mt-2`} /></label>
+                    <label className="text-xs font-bold uppercase">Payment terms (days)<input name="payment_terms_days" type="number" min="0" max="365" defaultValue={customer.payment_terms_days ?? 30} className={`${inputClass} mt-2`} /></label>
+                  </>
+                )}
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" name="sms_opt_in" defaultChecked={customer.sms_opt_in !== false} className="size-4 accent-[#167c73]" />
                   SMS bills and reminders
@@ -144,6 +163,22 @@ export default function CustomerDetailPage() {
                 <dt className="text-[#6f746e]">Address</dt>
                 <dd className="text-right">{customer.address || "—"}</dd>
               </div>
+              {wholesale && (
+                <>
+                  <div className="flex justify-between border-b border-[#e2ded4] pb-3">
+                    <dt className="text-[#6f746e]">Area</dt>
+                    <dd className="text-right">{customer.area || "—"}</dd>
+                  </div>
+                  <div className="flex justify-between border-b border-[#e2ded4] pb-3">
+                    <dt className="text-[#6f746e]">Credit limit</dt>
+                    <dd className="font-semibold">{customer.credit_limit != null && customer.credit_limit !== "" ? money(customer.credit_limit) : "No cap"}</dd>
+                  </div>
+                  <div className="flex justify-between border-b border-[#e2ded4] pb-3">
+                    <dt className="text-[#6f746e]">Terms</dt>
+                    <dd className="font-semibold">{customer.payment_terms_days ?? 30} days</dd>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between border-b border-[#e2ded4] pb-3">
                 <dt className="text-[#6f746e]">Outstanding</dt>
                 <dd className={`font-semibold ${Number(customer.outstanding_balance ?? 0) > 0 ? "text-[#b84837]" : ""}`}>
@@ -152,7 +187,7 @@ export default function CustomerDetailPage() {
                 </dd>
               </div>
               <div className="flex justify-between border-b border-[#e2ded4] pb-3">
-                <dt className="text-[#6f746e]">Last job</dt>
+                <dt className="text-[#6f746e]">{wholesale ? "Last sale" : "Last job"}</dt>
                 <dd className="text-right font-semibold">{customer.last_bill?.bill_number ?? "—"}</dd>
               </div>
               <div className="flex justify-between border-b border-[#e2ded4] pb-3">
@@ -164,14 +199,14 @@ export default function CustomerDetailPage() {
                 <dd className="font-semibold">{customer.vehicles_count}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-[#6f746e]">Jobs done</dt>
+                <dt className="text-[#6f746e]">{wholesale ? "Sales" : "Jobs done"}</dt>
                 <dd className="font-semibold">{customer.bills_count}</dd>
               </div>
             </dl>
             )}
           </Panel>
 
-          <Panel>
+          {!wholesale && <Panel>
             <div className="border-b border-[#d7d3c8] px-5 py-4">
               <h2 className="font-display text-2xl font-semibold uppercase">Vehicles</h2>
             </div>
@@ -188,12 +223,12 @@ export default function CustomerDetailPage() {
                 <p className="p-5 text-sm text-[#6f746e]">No vehicles on record.</p>
               )}
             </div>
-          </Panel>
+          </Panel>}
         </div>
 
         <Panel className="overflow-hidden">
           <div className="border-b border-[#d7d3c8] px-5 py-4">
-            <h2 className="font-display text-2xl font-semibold uppercase">Job history</h2>
+            <h2 className="font-display text-2xl font-semibold uppercase">{wholesale ? "Sales" : "Job history"}</h2>
             <p className="text-xs text-[#6f746e]">{customer.bills_count} {profile.billingSingular.toLowerCase()}{customer.bills_count === 1 ? "" : "s"}</p>
           </div>
           <div className="overflow-x-auto">

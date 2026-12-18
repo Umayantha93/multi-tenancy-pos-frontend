@@ -21,6 +21,9 @@ type Customer = {
   name: string;
   phone?: string | null;
   address?: string | null;
+  area?: string | null;
+  credit_limit?: number | string | null;
+  payment_terms_days?: number | null;
   sms_opt_in?: boolean;
   vehicles_count: number;
   bills_count: number;
@@ -32,6 +35,7 @@ type Customer = {
 export default function CustomersPage() {
   const profile = useBusinessProfile();
   const company = profile.type === "delivery";
+  const wholesale = profile.type === "wholesale";
   const noun = company ? "company" : "customer";
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [page, setPage] = useState(1);
@@ -75,6 +79,9 @@ export default function CustomersPage() {
           name: form.get("name") || null,
           phone: form.get("phone") || null,
           address: form.get("address") || null,
+          area: wholesale ? form.get("area") || null : undefined,
+          credit_limit: wholesale && form.get("credit_limit") !== "" ? form.get("credit_limit") : null,
+          payment_terms_days: wholesale && form.get("payment_terms_days") !== "" ? Number(form.get("payment_terms_days")) : undefined,
           sms_opt_in: form.get("sms_opt_in") === "on",
         }),
       });
@@ -109,6 +116,13 @@ export default function CustomersPage() {
             <label className="text-xs font-bold uppercase">Name<input name="name" required className={`${inputClass} mt-2`} /></label>
             <label className="text-xs font-bold uppercase">Phone<input name="phone" type="tel" required className={`${inputClass} mt-2`} /></label>
             <label className="text-xs font-bold uppercase sm:col-span-2">Address<input name="address" className={`${inputClass} mt-2`} /></label>
+            {wholesale && (
+              <>
+                <label className="text-xs font-bold uppercase">Area<input name="area" className={`${inputClass} mt-2`} /></label>
+                <label className="text-xs font-bold uppercase">Credit limit<input name="credit_limit" type="number" min="0" step="0.01" placeholder="No cap" className={`${inputClass} mt-2`} /></label>
+                <label className="text-xs font-bold uppercase">Payment terms (days)<input name="payment_terms_days" type="number" min="0" max="365" defaultValue="30" className={`${inputClass} mt-2`} /></label>
+              </>
+            )}
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
               <input type="checkbox" name="sms_opt_in" defaultChecked className="size-4 accent-[#167c73]" />
               SMS bills and reminders
@@ -140,14 +154,14 @@ export default function CustomersPage() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {customers.map((customer) => {
             const outstanding = Number(customer.outstanding_balance ?? 0);
-            return (
-              <Link key={customer.id} href={`/customers/${customer.id}`}>
+            const card = (
                 <Panel className="h-full p-5 transition hover:border-[#167c73]">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <h2 className="font-display text-2xl font-semibold uppercase">{customer.name}</h2>
                       <p className="mt-1 text-sm text-[#167c73]">{customer.phone || "No phone"}</p>
                       {customer.address && <p className="mt-2 text-xs text-[#6f746e]">{customer.address}</p>}
+                      {wholesale && customer.area && <p className="mt-1 text-xs text-[#6f746e]">{customer.area}</p>}
                     </div>
                     <ArrowRight className="text-[#6f746e]" size={18} />
                   </div>
@@ -160,15 +174,31 @@ export default function CustomersPage() {
                       )}
                     </div>
                     <div>
-                      <p className="text-[#6f746e]">Last job</p>
+                      <p className="text-[#6f746e]">{wholesale ? "Last sale" : "Last job"}</p>
                       <strong>{customer.last_bill ? customer.last_bill.bill_number : "—"}</strong>
                       {customer.last_bill && (
                         <p className="mt-0.5 text-[#6f746e]">{formatDate(customer.last_bill.admission_date)}</p>
                       )}
                     </div>
+                    {wholesale && (
+                      <div className="col-span-2 text-[#6f746e]">
+                        {customer.payment_terms_days ?? 30} day terms
+                        {customer.credit_limit != null && customer.credit_limit !== "" ? ` · limit ${money(customer.credit_limit)}` : " · no credit cap"}
+                      </div>
+                    )}
                   </div>
                 </Panel>
-              </Link>
+            );
+            if (!wholesale) {
+              return <Link key={customer.id} href={`/customers/${customer.id}`}>{card}</Link>;
+            }
+            return (
+              <div key={customer.id} className="flex h-full flex-col">
+                <Link href={`/customers/${customer.id}`} className="block flex-1">{card}</Link>
+                <Link href={`/pos?customer_id=${customer.id}`} className="-mt-px inline-flex h-9 items-center justify-center border border-[#d7d3c8] bg-[#f5c842] text-[11px] font-semibold">
+                  Sell on credit
+                </Link>
+              </div>
             );
           })}
         </div>
