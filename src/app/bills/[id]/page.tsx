@@ -14,6 +14,7 @@ import { warrantyLabel } from "@/lib/warranty";
 import { billNetTotal, billStamp, billStampDateLabel, billStatusLabel, garageBillPdfTitle, latestPaymentAt } from "@/lib/bill-stamp";
 import { BillStatusSeal } from "@/components/bill-status-seal";
 import { BillWatermark } from "@/components/bill-watermark";
+import { BillPrintClose } from "@/components/bill-print-close";
 import { BillingBranchBanner } from "@/components/branch-chip";
 import { WarrantyFields, warrantyFromForm } from "@/components/warranty-fields";
 import { JobPhotos } from "@/components/job-photos";
@@ -4095,6 +4096,12 @@ export default function BillDetailPage() {
           )}
         </div>
       </div>
+      <BillPrintClose
+        tenant={tenant}
+        showSignatures={features.includes("bill_signatures")}
+        showBank={features.includes("bank_details")}
+        total={billNetTotal(bill)}
+      />
       </div>
       {!isClosed && Number(bill.balance_due) > 0 && (
         <div className="no-print sticky bottom-3 z-20 mt-2 xl:hidden">

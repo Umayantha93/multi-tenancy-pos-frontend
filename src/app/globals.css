@@ -271,6 +271,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   html.thermal-print .bill-print-sheet section,
   html.thermal-print .bill-letterhead,
   html.thermal-print .bill-additional-note,
+  html.thermal-print .bill-print-close,
   html.thermal-print .bill-print-sheet .border,
   html.thermal-print .bill-print-sheet .border-b,
   html.thermal-print .bill-print-sheet .border-t,
@@ -412,7 +413,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
     font-weight: 700 !important;
     color: #000 !important;
   }
-  html.thermal-print .bill-watermark {
+  html.thermal-print .bill-watermark,
+  html.thermal-print .bill-print-close {
     display: none !important;
   }
 }
