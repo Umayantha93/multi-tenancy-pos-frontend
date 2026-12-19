@@ -9,6 +9,7 @@ import { warrantyLabel } from "@/lib/warranty";
 import { billNetTotal, billStamp, billStampDateLabel, garageBillPdfTitle, latestPaymentAt } from "@/lib/bill-stamp";
 import { BillStatusSeal } from "@/components/bill-status-seal";
 import { BillWatermark } from "@/components/bill-watermark";
+import { BillPrintClose } from "@/components/bill-print-close";
 import { useT } from "@/lib/locale";
 
 type SharedBill = {
@@ -64,6 +65,8 @@ type SharedBill = {
   tenant: Tenant | null;
   branch?: { id: number; name: string; address?: string | null } | null;
   show_shop?: boolean;
+  show_bill_signatures?: boolean;
+  show_bank_details?: boolean;
 };
 
 function documentCopy(stamp: ReturnType<typeof billStamp>, t: (key: string) => string) {
@@ -462,6 +465,13 @@ export default function SharedBillPage() {
             <p className="mt-2 whitespace-pre-wrap">{bill.additional_note}</p>
           </div>
         )}
+        <BillPrintClose
+          tenant={bill.tenant}
+          showSignatures={Boolean(bill.show_bill_signatures)}
+          showBank={Boolean(bill.show_bank_details)}
+          total={bill.hide_amounts ? null : billNetTotal(bill)}
+          labelPrefix="print"
+        />
         {(bill.photos?.length || bill.videos?.length) ? (
           <div className="print:hidden space-y-6 border-t border-[#e2ddd0] p-5">
             {!!bill.photos?.length && (

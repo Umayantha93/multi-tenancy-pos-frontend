@@ -126,7 +126,9 @@ export type FeatureKey =
   | "comeback_repair"
   | "show_bill_technicians"
   | "line_discounts"
-  | "line_vat";
+  | "line_vat"
+  | "bill_signatures"
+  | "bank_details";
 
 export type BusinessType = "garage" | "tyre" | "device_repair" | "ac_service" | "cctv" | "paint" | "photography" | "clothing" | "salon" | "cottage" | "store" | "mobile_shop" | "delivery" | "wholesale";
 
@@ -167,6 +169,11 @@ export type Tenant = {
   bill_number_locked_at?: string | null;
   bill_number_locked?: boolean;
   half_view?: boolean;
+  advance_payment_percent?: number | string | null;
+  bank_name?: string | null;
+  bank_branch?: string | null;
+  bank_account_name?: string | null;
+  bank_account_number?: string | null;
   next_bill_number?: string | null;
   owner_email?: string | null;
   owner_phone?: string | null;
