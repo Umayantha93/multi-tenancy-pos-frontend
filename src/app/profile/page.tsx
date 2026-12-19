@@ -21,13 +21,16 @@ export default function ProfilePage() {
   const [halfView, setHalfView] = useState(false);
   const [savingHalf, setSavingHalf] = useState(false);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [features, setFeatures] = useState<string[]>([]);
 
   useEffect(() => {
     setUser(currentUser());
-    api<{ user: User }>("/user").then((result) => {
+    setFeatures(currentFeatures());
+    api<{ user: User; features?: string[] }>("/user").then((result) => {
       setUser(result.user);
       setBillPrefix(result.user.tenant?.bill_prefix ?? "");
       setHalfView(Boolean(result.user.tenant?.half_view));
+      if (result.features) setFeatures(result.features);
     }).catch((caught) => setError(caught.message));
   }, []);
 
@@ -251,6 +254,43 @@ export default function ProfilePage() {
                     {lockingBills ? "Locking..." : "Confirm & lock bill numbers"}
                   </button>
                 )}
+              </div>
+            )}
+            {features.includes("bill_signatures") && (
+              <label className="text-xs font-bold uppercase">
+                Advance payment (%)
+                <input
+                  name="advance_payment_percent"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  defaultValue={tenant.advance_payment_percent ?? ""}
+                  placeholder="e.g. 30"
+                  className={`${inputClass} mt-2 font-normal normal-case`}
+                />
+                <span className="mt-1 block text-[11px] font-normal normal-case text-[#6f746e]">Printed on the full bill, above the signature lines. Leave blank to print signatures only.</span>
+              </label>
+            )}
+            {features.includes("bank_details") && (
+              <div className="grid gap-4 border border-[#d7d3c8] bg-[#fbfaf6] p-4 sm:grid-cols-2">
+                <p className="text-xs font-bold uppercase sm:col-span-2">Bank details</p>
+                <label className="text-xs font-bold uppercase">
+                  Bank
+                  <input name="bank_name" defaultValue={tenant.bank_name ?? ""} className={`${inputClass} mt-2 font-normal normal-case`} />
+                </label>
+                <label className="text-xs font-bold uppercase">
+                  Branch
+                  <input name="bank_branch" defaultValue={tenant.bank_branch ?? ""} className={`${inputClass} mt-2 font-normal normal-case`} />
+                </label>
+                <label className="text-xs font-bold uppercase">
+                  Account name
+                  <input name="bank_account_name" defaultValue={tenant.bank_account_name ?? ""} className={`${inputClass} mt-2 font-normal normal-case`} />
+                </label>
+                <label className="text-xs font-bold uppercase">
+                  Account number
+                  <input name="bank_account_number" defaultValue={tenant.bank_account_number ?? ""} className={`${inputClass} mt-2 font-normal normal-case`} />
+                </label>
               </div>
             )}
             <button disabled={saving} className={buttonClass}>{saving ? "Saving..." : "Save shop details"}</button>
