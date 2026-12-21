@@ -256,7 +256,7 @@ export default function ProfilePage() {
                 )}
               </div>
             )}
-            {features.includes("bill_signatures") && (
+            {features.includes("advance_payment") && (
               <label className="text-xs font-bold uppercase">
                 Advance payment (%)
                 <input
@@ -269,7 +269,7 @@ export default function ProfilePage() {
                   placeholder="e.g. 30"
                   className={`${inputClass} mt-2 font-normal normal-case`}
                 />
-                <span className="mt-1 block text-[11px] font-normal normal-case text-[#6f746e]">Printed on the full bill, above the signature lines. Leave blank to print signatures only.</span>
+                <span className="mt-1 block text-[11px] font-normal normal-case text-[#6f746e]">Printed on the full bill. Leave blank to skip the advance note.</span>
               </label>
             )}
             {features.includes("bank_details") && (

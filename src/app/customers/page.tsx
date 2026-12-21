@@ -7,6 +7,7 @@ import { AppShell } from "@/components/app-shell";
 import { ErrorMessage, ListPager, LIST_PAGE_SIZE, PageState, Panel, SuccessMessage, buttonClass, inputClass } from "@/components/ui";
 import { api, formatDate, money } from "@/lib/api";
 import { useBusinessProfile } from "@/lib/use-business-profile";
+import { CustomerKycFields, kycFromForm } from "@/components/customer-kyc-fields";
 
 type LastBill = {
   id: number;
@@ -46,6 +47,7 @@ export default function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [salesRefs, setSalesRefs] = useState<Array<{ id: number; name: string }>>([]);
 
   const load = useCallback((term: string, pageNum: number) => {
     setLoading(true);
@@ -66,6 +68,11 @@ export default function CustomersPage() {
     return () => clearTimeout(timer);
   }, [search, load]);
 
+  useEffect(() => {
+    if (!wholesale) return;
+    api<Array<{ id: number; name: string }>>("/wholesale/sales-refs").then(setSalesRefs).catch(() => setSalesRefs([]));
+  }, [wholesale]);
+
   async function createCustomer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
@@ -82,6 +89,9 @@ export default function CustomersPage() {
           area: wholesale ? form.get("area") || null : undefined,
           credit_limit: wholesale && form.get("credit_limit") !== "" ? form.get("credit_limit") : null,
           payment_terms_days: wholesale && form.get("payment_terms_days") !== "" ? Number(form.get("payment_terms_days")) : undefined,
+          code: wholesale ? form.get("code") || null : undefined,
+          sales_ref_id: wholesale && form.get("sales_ref_id") ? Number(form.get("sales_ref_id")) : undefined,
+          kyc: wholesale ? kycFromForm(form) : undefined,
           sms_opt_in: form.get("sms_opt_in") === "on",
         }),
       });
@@ -118,9 +128,17 @@ export default function CustomersPage() {
             <label className="text-xs font-bold uppercase sm:col-span-2">Address<input name="address" className={`${inputClass} mt-2`} /></label>
             {wholesale && (
               <>
+                <label className="text-xs font-bold uppercase">Customer code<input name="code" className={`${inputClass} mt-2`} /></label>
                 <label className="text-xs font-bold uppercase">Area<input name="area" className={`${inputClass} mt-2`} /></label>
+                <label className="text-xs font-bold uppercase">Sales ref
+                  <select name="sales_ref_id" className={`${inputClass} mt-2`} defaultValue="">
+                    <option value="">Not assigned</option>
+                    {salesRefs.map((ref) => <option key={ref.id} value={ref.id}>{ref.name}</option>)}
+                  </select>
+                </label>
                 <label className="text-xs font-bold uppercase">Credit limit<input name="credit_limit" type="number" min="0" step="0.01" placeholder="No cap" className={`${inputClass} mt-2`} /></label>
                 <label className="text-xs font-bold uppercase">Payment terms (days)<input name="payment_terms_days" type="number" min="0" max="365" defaultValue="30" className={`${inputClass} mt-2`} /></label>
+                <CustomerKycFields />
               </>
             )}
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
@@ -195,7 +213,7 @@ export default function CustomersPage() {
             return (
               <div key={customer.id} className="flex h-full flex-col">
                 <Link href={`/customers/${customer.id}`} className="block flex-1">{card}</Link>
-                <Link href={`/pos?customer_id=${customer.id}`} className="-mt-px inline-flex h-9 items-center justify-center border border-[#d7d3c8] bg-[#f5c842] text-[11px] font-semibold">
+                <Link href={`/pos?customer_id=${customer.id}`} className="-mt-px inline-flex h-9 items-center justify-center whitespace-nowrap border border-[#d7d3c8] bg-[#f5c842] px-3 text-[11px] font-semibold">
                   Sell on credit
                 </Link>
               </div>

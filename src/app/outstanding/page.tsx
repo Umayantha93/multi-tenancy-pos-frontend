@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import { MessageCircle, Search } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { buttonClass, ErrorMessage, inputClass, ListPager, LIST_PAGE_SIZE, PageState, Panel } from "@/components/ui";
-import { api, currentFeatures, formatDate, money } from "@/lib/api";
+import { api, API_URL, currentBranchId, currentFeatures, currentLocale, formatDate, money } from "@/lib/api";
+import { useBusinessProfile } from "@/lib/use-business-profile";
 import { billShareUrl, whatsappHref } from "@/lib/whatsapp";
 import { useT } from "@/lib/locale";
 
@@ -26,6 +27,8 @@ type Row = {
 
 export default function OutstandingPage() {
   const t = useT();
+  const wholesale = useBusinessProfile().type === "wholesale";
+  const [downloading, setDownloading] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
   const [allowed, setAllowed] = useState(false);
   const [canWhatsapp, setCanWhatsapp] = useState(false);
@@ -93,6 +96,46 @@ export default function OutstandingPage() {
       ) : (
         <>
           <p className="mb-5 max-w-2xl text-sm text-[#6f746e]">{t("outstanding.intro")}</p>
+          {wholesale && (
+            <div className="mb-5 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={downloading}
+                className={buttonClass}
+                onClick={async () => {
+                  setDownloading(true);
+                  setError("");
+                  try {
+                    const token = localStorage.getItem("garage_token");
+                    const headers = new Headers({ Accept: "application/pdf", "X-Locale": currentLocale() });
+                    if (token) headers.set("Authorization", `Bearer ${token}`);
+                    const branchId = currentBranchId();
+                    if (branchId) headers.set("X-Branch-Id", String(branchId));
+                    const response = await fetch(`${API_URL}/customers/outstanding/pdf`, { headers });
+                    if (!response.ok) {
+                      const body = await response.json().catch(() => ({ message: "Could not download the outstanding report." }));
+                      throw new Error(body.message || "Could not download the outstanding report.");
+                    }
+                    const blob = await response.blob();
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement("a");
+                    link.href = url;
+                    link.download = "credit-outstanding.pdf";
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                    URL.revokeObjectURL(url);
+                  } catch (caught) {
+                    setError(caught instanceof Error ? caught.message : "Could not download the outstanding report.");
+                  } finally {
+                    setDownloading(false);
+                  }
+                }}
+              >
+                {downloading ? "Downloading..." : "Download outstanding"}
+              </button>
+            </div>
+          )}
           <label className="relative mb-5 block max-w-xl">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6f746e]" size={16} />
             <input value={search} onChange={(event) => setSearch(event.target.value)} className={`${inputClass} pl-10`} placeholder={t("outstanding.search_placeholder")} />

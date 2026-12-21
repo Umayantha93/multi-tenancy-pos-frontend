@@ -8,13 +8,14 @@ import { AppShell } from "@/components/app-shell";
 import { EmployeePicker } from "@/components/employee-picker";
 import { LaborCatalogPicker, type LaborCategory } from "@/components/labor-catalog-picker";
 import { buttonClass, ConfirmModal, ErrorMessage, inputClass, PageState, Panel } from "@/components/ui";
-import { api, formatDate, isMultiBranch, mediaUrl, money, SessionPayload, storeSession, Tenant } from "@/lib/api";
+import { api, currentUser, formatDate, isMultiBranch, mediaUrl, money, SessionPayload, storeSession, Tenant } from "@/lib/api";
 import { APPLIANCE_TYPE_LABELS, applianceTypeLabel, billItemLabel, billLinePresentation, jobSubjectLine, PAINT_PANEL_NAMES, profileFor, sortBillItems, usesLaborCatalog, usesServiceAddonWorkspace, usesSiteJobs, usesStoreCounter, usesVehicleJobs } from "@/lib/business-profiles";
 import { warrantyLabel } from "@/lib/warranty";
 import { billNetTotal, billStamp, billStampDateLabel, billStatusLabel, garageBillPdfTitle, latestPaymentAt } from "@/lib/bill-stamp";
 import { BillStatusSeal } from "@/components/bill-status-seal";
 import { BillWatermark } from "@/components/bill-watermark";
 import { BillPrintClose } from "@/components/bill-print-close";
+import { WholesaleApprovePanel, WholesaleBillMeta, WholesaleOutstandingTable, WholesaleRejectedPanel, WholesaleReturnPanel, type OutstandingRow, type ReturnInvoice } from "@/components/wholesale-bill-extra";
 import { BillingBranchBanner } from "@/components/branch-chip";
 import { WarrantyFields, warrantyFromForm } from "@/components/warranty-fields";
 import { JobPhotos } from "@/components/job-photos";
@@ -81,6 +82,13 @@ type Bill = {
   share_token?: string | null;
   status: string;
   admission_date?: string | null;
+  quotation_date?: string | null;
+  delivery_date?: string | null;
+  sales_ref?: { id: number; name: string; phone?: string | null } | null;
+  rejection_comment?: string | null;
+  customer_outstanding?: OutstandingRow[] | null;
+  return_invoices?: ReturnInvoice[] | null;
+  returned_quantities?: Record<string, string | number> | null;
   created_at?: string | null;
   job_kind?: string | null;
   paint_mode?: string | null;
@@ -523,6 +531,8 @@ export default function BillDetailPage() {
   }, [employees, bill?.employees]);
   const isClosed = bill?.status === "closed";
   const isOweIn = bill?.status === "owe_in";
+  const isQuotation = bill?.status === "quotation" || bill?.status === "rejected";
+  const isRejected = bill?.status === "rejected";
   const isLocked = isClosed || isOweIn;
   const owePaneBillId = useRef<number | null>(null);
   const chargeableLines = (bill?.items ?? []).filter((item) => !["discount", "advance", "customer_part"].includes(item.type));
@@ -2379,6 +2389,7 @@ export default function BillDetailPage() {
                     {bill.customer?.address && (
                       <p className="mt-0.5 text-[10px] leading-tight text-[#6f746e]">{bill.customer.address}</p>
                     )}
+                    <WholesaleBillMeta salesRef={bill.sales_ref} quotationDate={bill.quotation_date} deliveryDate={bill.delivery_date} />
                     {bill.vehicle && (bill.driver_name || bill.driver_phone) && (
                       <p className="mt-1 text-[11px] leading-tight">
                         <span className="text-[9px] font-bold uppercase tracking-wide text-[#6f746e]">{t("bill.driver")} </span>
@@ -4096,14 +4107,36 @@ export default function BillDetailPage() {
           )}
         </div>
       </div>
+      <WholesaleOutstandingTable rows={bill.customer_outstanding} />
       <BillPrintClose
         tenant={tenant}
         showSignatures={features.includes("bill_signatures")}
+        showAdvancePayment={features.includes("advance_payment")}
         showBank={features.includes("bank_details")}
         total={billNetTotal(bill)}
       />
       </div>
-      {!isClosed && Number(bill.balance_due) > 0 && (
+      {bill.status === "quotation" && currentUser()?.role === "business_owner" && (
+        <WholesaleApprovePanel billId={bill.id} onDone={() => { load(); }} />
+      )}
+      {isRejected && (
+        <WholesaleRejectedPanel
+          billId={bill.id}
+          comment={bill.rejection_comment}
+          canResubmit={currentUser()?.role === "sales_ref" && currentUser()?.id === bill.sales_ref?.id}
+          onDone={() => { load(); }}
+        />
+      )}
+      {profile.type === "wholesale" && !isQuotation && bill.job_kind === "parts_sale" && (
+        <WholesaleReturnPanel
+          billId={bill.id}
+          items={bill.items}
+          returned={bill.returned_quantities}
+          invoices={bill.return_invoices}
+          onDone={() => { load(); }}
+        />
+      )}
+      {!isClosed && !isQuotation && Number(bill.balance_due) > 0 && (
         <div className="no-print sticky bottom-3 z-20 mt-2 xl:hidden">
           <button type="button" onClick={() => { setFloorPane("pay"); setMode("payment"); }} className={`${buttonClass} h-12 w-full text-sm`}>
             Pay {money(bill.balance_due)}

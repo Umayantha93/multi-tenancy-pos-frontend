@@ -1,18 +1,23 @@
 import { formatDate } from "@/lib/api";
 import type { TranslateFn } from "@/lib/locale";
 
-export type BillStamp = "paid" | "partial" | "quote" | "repair_note";
+export type BillStamp = "paid" | "partial" | "quote" | "repair_note" | "invoice";
 
 export function billStamp(bill: {
   amount_paid: string | number | null;
   balance_due: string | number | null;
   hide_amounts?: boolean | null;
+  status?: string | null;
+  job_kind?: string | null;
 }): BillStamp {
+  if (bill.status === "quotation" || bill.status === "rejected") return "quote";
   const paid = Number(bill.amount_paid ?? 0);
   const due = Number(bill.balance_due ?? 0);
   if (paid > 0 && due <= 0) return "paid";
   if (paid > 0) return "partial";
   if (bill.hide_amounts) return "repair_note";
+  if (bill.status === "owe_in" || bill.status === "paid" || bill.status === "closed") return "invoice";
+  if (bill.job_kind === "parts_sale" && (bill.status === "open" || bill.status === "partially_paid")) return "invoice";
   return "quote";
 }
 
@@ -35,6 +40,7 @@ export function billStampLabel(stamp: BillStamp, t?: TranslateFn): string {
   if (stamp === "paid") return "Paid";
   if (stamp === "partial") return "Partially paid";
   if (stamp === "repair_note") return "Repair note";
+  if (stamp === "invoice") return "Invoice";
   return "Quote";
 }
 
@@ -58,10 +64,14 @@ export function billStatusClass(status: string, dueDate?: string | null): string
   if (status === "paid") return "bg-[#167c73]/10 text-[#167c73]";
   if (status === "closed") return "bg-[#20221f] text-white";
   if (status === "refunded" || status === "partially_refunded") return "bg-[#b84837]/10 text-[#b84837]";
+  if (status === "quotation") return "bg-[#f5c842]/25 text-[#735a00]";
+  if (status === "rejected") return "bg-[#b84837]/10 text-[#b84837]";
   return "bg-[#f5c842]/25 text-[#735a00]";
 }
 
 export function billStatusLabel(status: string, t?: TranslateFn): string {
+  if (status === "quotation") return "Quotation";
+  if (status === "rejected") return "Rejected";
   const label = t ? t(`status.${status}`) : status.replaceAll("_", " ");
   return label.replaceAll("_", " ");
 }

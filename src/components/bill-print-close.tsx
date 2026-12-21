@@ -6,12 +6,14 @@ import { useT } from "@/lib/locale";
 export function BillPrintClose({
   tenant,
   showSignatures,
+  showAdvancePayment,
   showBank,
   total,
   labelPrefix = "bill",
 }: {
   tenant: Tenant | null | undefined;
   showSignatures: boolean;
+  showAdvancePayment: boolean;
   showBank: boolean;
   total: number | null;
   labelPrefix?: "bill" | "print";
@@ -20,7 +22,7 @@ export function BillPrintClose({
   const percent = tenant?.advance_payment_percent == null || tenant.advance_payment_percent === ""
     ? null
     : Number(tenant.advance_payment_percent);
-  const showAdvance = showSignatures && percent != null && Number.isFinite(percent) && percent > 0;
+  const showAdvance = showAdvancePayment && percent != null && Number.isFinite(percent) && percent > 0;
   const bankRows = [
     [t(`${labelPrefix}.bank_name`), tenant?.bank_name],
     [t(`${labelPrefix}.bank_branch`), tenant?.bank_branch],
@@ -29,7 +31,7 @@ export function BillPrintClose({
   ].filter((row): row is [string, string] => Boolean(row[1]?.trim()));
   const showBankBlock = showBank && bankRows.length > 0;
 
-  if (!showSignatures && !showBankBlock) return null;
+  if (!showAdvance && !showSignatures && !showBankBlock) return null;
 
   const advanceAmount = showAdvance && total != null ? Math.round(total * (percent ?? 0)) / 100 : null;
   const businessName = tenant?.business_name?.trim() || "";

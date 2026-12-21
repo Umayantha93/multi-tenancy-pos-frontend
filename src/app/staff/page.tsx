@@ -5,14 +5,17 @@ import { Power, UserPlus } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ErrorMessage, PageState, Panel, SuccessMessage, buttonClass, inputClass } from "@/components/ui";
 import { api, Branch, currentUser } from "@/lib/api";
+import { useBusinessProfile } from "@/lib/use-business-profile";
 import { FeaturePlanToggles } from "@/components/feature-plan-toggles";
 
 type Feature = { id: number; key: string; name: string; group?: string | null; parent?: string | null; pivot?: { can_access: boolean } };
-type Staff = { id: number; name: string; email: string; status: "active" | "inactive"; employee_id?: number | null; home_branch_id?: number | null; home_branch?: { id: number; name: string } | null; employee?: { id: number; name: string } | null; permissions: Feature[] };
+type Staff = { id: number; name: string; phone?: string | null; email: string; role?: "staff" | "sales_ref"; status: "active" | "inactive"; employee_id?: number | null; home_branch_id?: number | null; home_branch?: { id: number; name: string } | null; employee?: { id: number; name: string } | null; permissions: Feature[] };
 type PermissionResponse = { available: Feature[]; permissions: Feature[] };
 
 export default function StaffPage() {
+  const wholesale = useBusinessProfile().type === "wholesale";
   const [staff, setStaff] = useState<Staff[] | null>(null);
+  const [role, setRole] = useState<"staff" | "sales_ref">("staff");
   const [employees, setEmployees] = useState<Array<{ id: number; name: string }>>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [selected, setSelected] = useState<Staff | null>(null);
@@ -126,7 +129,7 @@ export default function StaffPage() {
                   <span className="grid size-10 place-items-center bg-[#e7e4db] font-bold">{user.name.charAt(0)}</span>
                   <div className="min-w-44 flex-1">
                     <strong className="block text-sm">{user.name}</strong>
-                    <span className="text-xs text-[#6f746e]">{user.email}{user.employee ? ` · ${user.employee.name}` : ""}{user.home_branch ? ` · ${user.home_branch.name}` : ""}</span>
+                    <span className="text-xs text-[#6f746e]">{user.role === "sales_ref" ? "Sales ref · " : ""}{user.email}{user.phone ? ` · ${user.phone}` : ""}{user.employee ? ` · ${user.employee.name}` : ""}{user.home_branch ? ` · ${user.home_branch.name}` : ""}</span>
                   </div>
                   <span className={`px-2 py-1 text-[10px] font-bold uppercase ${user.status === "active" ? "bg-[#167c73]/10 text-[#167c73]" : "bg-[#b84837]/10 text-[#b84837]"}`}>
                     {user.status}
@@ -150,10 +153,20 @@ export default function StaffPage() {
         <Panel className="h-fit p-5">
           <div className="flex items-center gap-2">
             <UserPlus size={19} className="text-[#167c73]" />
-            <h2 className="font-display text-2xl font-semibold uppercase">Add staff</h2>
+            <h2 className="font-display text-2xl font-semibold uppercase">{role === "sales_ref" ? "Add sales ref" : "Add staff"}</h2>
           </div>
           <form ref={formRef} onSubmit={create} className="mt-5 space-y-4">
+            {wholesale && (
+              <label className="block text-sm font-semibold">
+                Account type
+                <select name="role" value={role} onChange={(event) => setRole(event.target.value as "staff" | "sales_ref")} className={`mt-2 ${inputClass}`}>
+                  <option value="staff">Staff</option>
+                  <option value="sales_ref">Sales ref</option>
+                </select>
+              </label>
+            )}
             <label className="block text-sm font-semibold">Name<input required name="name" className={`mt-2 ${inputClass}`} /></label>
+            {role === "sales_ref" && <label className="block text-sm font-semibold">Phone<input required name="phone" className={`mt-2 ${inputClass}`} /></label>}
             <label className="block text-sm font-semibold">Email<input required name="email" type="email" className={`mt-2 ${inputClass}`} /></label>
             <label className="block text-sm font-semibold">Temporary password<input required name="password" type="password" minLength={8} className={`mt-2 ${inputClass}`} /></label>
             <label className="block text-sm font-semibold">
@@ -182,7 +195,7 @@ export default function StaffPage() {
               </select>
             </label>
             <p className="text-xs text-[#6f746e]">Shop floor can bill, restock, edit own details, apply for leave, and view own shifts. You approve leave.</p>
-            <button disabled={loading} className={`${buttonClass} w-full`}>{loading ? "Creating..." : "Create staff account"}</button>
+            <button disabled={loading} className={`${buttonClass} w-full`}>{loading ? "Creating..." : role === "sales_ref" ? "Create sales ref" : "Create staff account"}</button>
           </form>
         </Panel>
       </div>

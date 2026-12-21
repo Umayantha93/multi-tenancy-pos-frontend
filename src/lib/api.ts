@@ -127,6 +127,7 @@ export type FeatureKey =
   | "show_bill_technicians"
   | "line_discounts"
   | "line_vat"
+  | "advance_payment"
   | "bill_signatures"
   | "bank_details";
 
@@ -205,8 +206,9 @@ export type User = {
   id: number;
   tenant_id: number | null;
   name: string;
+  phone?: string | null;
   email: string;
-  role: "super_admin" | "business_owner" | "staff";
+  role: "super_admin" | "business_owner" | "staff" | "sales_ref";
   status: "active" | "inactive";
   locale?: "en" | "si" | string | null;
   employee_id?: number | null;
