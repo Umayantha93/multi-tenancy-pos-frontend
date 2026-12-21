@@ -10,12 +10,18 @@ import { billNetTotal, billStamp, billStampDateLabel, garageBillPdfTitle, latest
 import { BillStatusSeal } from "@/components/bill-status-seal";
 import { BillWatermark } from "@/components/bill-watermark";
 import { BillPrintClose } from "@/components/bill-print-close";
+import { WholesaleBillMeta, WholesaleOutstandingTable, type OutstandingRow } from "@/components/wholesale-bill-extra";
 import { useT } from "@/lib/locale";
 
 type SharedBill = {
   bill_number: string;
   admission_date: string | null;
+  quotation_date?: string | null;
+  delivery_date?: string | null;
+  sales_ref?: { name: string; phone?: string | null } | null;
+  customer_outstanding?: OutstandingRow[] | null;
   status: string;
+  job_kind?: string | null;
   is_free?: boolean;
   is_comeback?: boolean;
   free_reason?: string | null;
@@ -66,6 +72,7 @@ type SharedBill = {
   branch?: { id: number; name: string; address?: string | null } | null;
   show_shop?: boolean;
   show_bill_signatures?: boolean;
+  show_advance_payment?: boolean;
   show_bank_details?: boolean;
 };
 
@@ -267,6 +274,7 @@ export default function SharedBillPage() {
             <p className="mt-1 font-semibold">{bill.customer?.name ?? t("print.customer")}</p>
             {bill.customer?.phone && <p className="text-sm text-[#6f746e]">{bill.customer.phone}</p>}
             {bill.customer?.address && <p className="mt-1 text-sm text-[#6f746e]">{bill.customer.address}</p>}
+            <WholesaleBillMeta salesRef={bill.sales_ref} quotationDate={bill.quotation_date} deliveryDate={bill.delivery_date} />
             {(bill.driver_name || bill.driver_phone) && (
               <p className="mt-2 text-sm">
                 <span className="text-[10px] font-bold uppercase text-[#6f746e]">{t("bill.driver")} </span>
@@ -465,9 +473,11 @@ export default function SharedBillPage() {
             <p className="mt-2 whitespace-pre-wrap">{bill.additional_note}</p>
           </div>
         )}
+        <WholesaleOutstandingTable rows={bill.customer_outstanding} />
         <BillPrintClose
           tenant={bill.tenant}
           showSignatures={Boolean(bill.show_bill_signatures)}
+          showAdvancePayment={Boolean(bill.show_advance_payment)}
           showBank={Boolean(bill.show_bank_details)}
           total={bill.hide_amounts ? null : billNetTotal(bill)}
           labelPrefix="print"

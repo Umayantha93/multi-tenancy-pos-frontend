@@ -71,6 +71,7 @@ function PosPageInner() {
   const isWholesale = profile.type === "wholesale";
   const presetCustomerId = useSearchParams().get("customer_id");
   const isOwner = currentUser()?.role === "business_owner";
+  const [isSalesRef, setIsSalesRef] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
   const [items, setItems] = useState<CartLine[]>([]);
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -87,6 +88,10 @@ function PosPageInner() {
   const [buyerHits, setBuyerHits] = useState<CreditCustomer[]>([]);
   const [lastPrices, setLastPrices] = useState<Record<number, number>>({});
   const [tendered, setTendered] = useState("");
+  const [quotationDate, setQuotationDate] = useState("");
+  const [deliveryDate, setDeliveryDate] = useState("");
+  const [salesRefId, setSalesRefId] = useState("");
+  const [salesRefs, setSalesRefs] = useState<Array<{ id: number; name: string; phone?: string | null }>>([]);
   const scanRef = useRef<HTMLInputElement>(null);
   const canWarranty = sessionReady && isStore && currentFeatures().includes("warranties");
   const canSerial = sessionReady && isStore && currentFeatures().includes("serial_inventory");
@@ -97,6 +102,11 @@ function PosPageInner() {
       return;
     }
     setSessionReady(true);
+    setIsSalesRef(currentUser()?.role === "sales_ref");
+    const today = new Date();
+    const stamp = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    setQuotationDate(stamp);
+    setDeliveryDate(stamp);
   }, [router]);
 
   useEffect(() => {
@@ -104,10 +114,17 @@ function PosPageInner() {
     api<CreditCustomer>(`/customers/${presetCustomerId}`)
       .then((customer) => {
         setBuyer(customer);
-        setOnCredit(true);
+        if (currentUser()?.role !== "sales_ref") setOnCredit(true);
       })
       .catch(() => undefined);
   }, [isWholesale, presetCustomerId]);
+
+  useEffect(() => {
+    if (!isWholesale || isSalesRef) return;
+    api<Array<{ id: number; name: string; phone?: string | null }>>("/wholesale/sales-refs")
+      .then(setSalesRefs)
+      .catch(() => setSalesRefs([]));
+  }, [isWholesale, isSalesRef]);
 
   useEffect(() => {
     if (!isWholesale || buyer) return;
@@ -186,7 +203,7 @@ function PosPageInner() {
       setError(t("serials.need_imei"));
       return;
     }
-    if (item.stock < 1) return;
+    if (!isWholesale && item.stock < 1) return;
     setCart((lines) => {
       if (item.serials?.length) {
         const existing = lines.find((line) => line.id === item.id);
@@ -202,7 +219,7 @@ function PosPageInner() {
       }
       const existing = lines.find((line) => line.id === item.id);
       if (existing) {
-        if (existing.quantity >= item.stock) return lines;
+        if (!isWholesale && existing.quantity >= item.stock) return lines;
         return lines.map((line) => line.id === item.id ? { ...line, quantity: line.quantity + 1 } : line);
       }
       return [...lines, { ...item, quantity: 1 }];
@@ -215,7 +232,7 @@ function PosPageInner() {
   }
 
   function setQty(id: number, quantity: number, stock: number) {
-    const next = Math.max(1, Math.min(stock, quantity));
+    const next = isWholesale ? Math.max(1, quantity) : Math.max(1, Math.min(stock, quantity));
     setCart((lines) => lines.map((line) => line.id === id && !line.serials?.length ? { ...line, quantity: next } : line));
   }
 
@@ -269,8 +286,8 @@ function PosPageInner() {
   async function checkout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (cart.length === 0) return;
-    if (isWholesale && onCredit && !buyer) {
-      setError("Choose a customer before selling on credit.");
+    if (isWholesale && (onCredit || isSalesRef) && !buyer) {
+      setError(isSalesRef ? "Choose a customer before saving a quotation." : "Choose a customer before selling on credit.");
       return;
     }
     if (canWarranty && cart.some((line) => line.warrantyCover === "custom" && !line.warrantyUntil)) {
@@ -297,8 +314,11 @@ function PosPageInner() {
             customer_name: buyer?.name || form.get("customer_name") || null,
             customer_phone: buyer?.phone || form.get("customer_phone") || null,
             payment_method: form.get("payment_method") || "cash",
-            payment_amount: onCredit || payLater ? 0 : total,
-            on_credit: isWholesale && onCredit,
+            payment_amount: isSalesRef || onCredit || payLater ? 0 : total,
+            on_credit: isWholesale && onCredit && !isSalesRef,
+            quotation_date: isWholesale ? quotationDate : undefined,
+            delivery_date: isWholesale ? deliveryDate : undefined,
+            sales_ref_id: isWholesale && salesRefId ? Number(salesRefId) : undefined,
             override_credit_limit: isWholesale && overrideLimit,
             discount: discountAmount || null,
             items: cart.map((line) => ({
@@ -370,7 +390,7 @@ function PosPageInner() {
                   key={item.id}
                   type="button"
                   onClick={() => add(item)}
-                  disabled={item.stock < 1}
+                  disabled={!isWholesale && item.stock < 1}
                   className="border border-[#d7d3c8] bg-[#fbfaf6] p-3 text-left hover:border-[#167c73] disabled:opacity-40"
                 >
                   <p className="font-semibold">{item.name}</p>
@@ -424,7 +444,7 @@ function PosPageInner() {
                   </div>
                   <div className="ml-auto flex shrink-0 items-center gap-2">
                     {!line.serials?.length && (
-                      <QtyStepper value={line.quantity} max={line.stock} onChange={(qty) => setQty(line.id, qty, line.stock)} />
+                      <QtyStepper value={line.quantity} max={isWholesale ? undefined : line.stock} onChange={(qty) => setQty(line.id, qty, line.stock)} />
                     )}
                     <strong className="shrink-0 whitespace-nowrap text-right text-sm tabular-nums">{money(lineAmount(line))}</strong>
                     <button type="button" className="grid size-7 shrink-0 place-items-center text-[#b84837]" onClick={() => setCart((rows) => rows.filter((row) => row.id !== line.id))} aria-label={t("common.remove")}><Trash2 size={14} /></button>
@@ -535,14 +555,35 @@ function PosPageInner() {
                 )}
               </div>
             )}
-            {!buyer && <input name="customer_name" placeholder={t("pos.customer_name")} className={inputClass} />}
-            {!buyer && <input name="customer_phone" placeholder={t("pos.phone")} className={inputClass} />}
-            <select name="payment_method" className={inputClass} disabled={payLater || onCredit}>
+            {!buyer && !isSalesRef && <input name="customer_name" placeholder={t("pos.customer_name")} className={inputClass} />}
+            {!buyer && !isSalesRef && <input name="customer_phone" placeholder={t("pos.phone")} className={inputClass} />}
+            {isWholesale && (
+              <>
+                <label className="block text-[10px] font-bold uppercase text-[#6f746e]">
+                  Quotation date
+                  <input type="date" value={quotationDate} onChange={(event) => setQuotationDate(event.target.value)} className={`${inputClass} mt-1`} />
+                </label>
+                <label className="block text-[10px] font-bold uppercase text-[#6f746e]">
+                  Delivery date
+                  <input type="date" value={deliveryDate} onChange={(event) => setDeliveryDate(event.target.value)} className={`${inputClass} mt-1`} />
+                </label>
+                {!isSalesRef && salesRefs.length > 0 && (
+                  <label className="block text-[10px] font-bold uppercase text-[#6f746e]">
+                    Sales ref
+                    <select value={salesRefId} onChange={(event) => setSalesRefId(event.target.value)} className={`${inputClass} mt-1`}>
+                      <option value="">None</option>
+                      {salesRefs.map((ref) => <option key={ref.id} value={ref.id}>{ref.name}{ref.phone ? ` · ${ref.phone}` : ""}</option>)}
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
+            {!isSalesRef && <select name="payment_method" className={inputClass} disabled={payLater || onCredit}>
               <option value="cash">{t("method.cash")}</option>
               <option value="card">{t("method.card")}</option>
               <option value="bank_transfer">{t("method.bank_transfer")}</option>
-            </select>
-            {isStore && !payLater && !onCredit && (
+            </select>}
+            {isStore && !payLater && !onCredit && !isSalesRef && (
               <label className="block text-[10px] font-bold uppercase text-[#6f746e]">
                 {t("pos.cash_received")}
                 <input
@@ -568,11 +609,14 @@ function PosPageInner() {
                 {t("pos.pay_later")}
               </label>
             )}
-            {isWholesale && (
+            {isWholesale && !isSalesRef && (
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={onCredit} onChange={(event) => setOnCredit(event.target.checked)} className="size-4 accent-[#167c73]" />
                 Sell on credit{onCredit ? ` · due in ${terms} days` : ""}
               </label>
+            )}
+            {isSalesRef && (
+              <p className="text-xs text-[#6f746e]">This bill stays a quotation until the company reviews and approves it.</p>
             )}
             {overLimit && (
               <p className="text-xs font-semibold text-[#b84837]">
@@ -587,7 +631,7 @@ function PosPageInner() {
             )}
             {error && <ErrorMessage message={error} />}
             <button disabled={saving || cart.length === 0} className={`${buttonClass} h-12 w-full text-sm sm:h-8 sm:text-[11px]`}>
-              {saving ? t("pos.processing") : onCredit ? "Sell on credit" : payLater ? t("pos.open_bill") : t("pos.complete_sale")}
+              {saving ? t("pos.processing") : isSalesRef ? "Save quotation" : onCredit ? "Sell on credit" : payLater ? t("pos.open_bill") : t("pos.complete_sale")}
             </button>
           </form>
         </Panel>
