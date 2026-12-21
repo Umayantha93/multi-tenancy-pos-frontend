@@ -132,10 +132,10 @@ export function AppShell({ children, title, eyebrow, action }: { children: React
     const required = navigation.find((item) => {
       if (!pathMatches(pathname, item.href)) return false;
       if (item.owner && user.role !== "business_owner") return false;
-      if (item.staffSelf && user.role !== "staff") return false;
+      if (item.staffSelf && user.role !== "staff" && user.role !== "sales_ref") return false;
       return true;
     });
-    if (required && ((required.feature && !features.includes(required.feature) && !(required.staffSelf && user.role === "staff")) || (required.owner && user.role !== "business_owner"))) {
+    if (required && ((required.feature && !features.includes(required.feature) && !(required.staffSelf && (user.role === "staff" || user.role === "sales_ref"))) || (required.owner && user.role !== "business_owner"))) {
       router.replace("/dashboard");
     }
   }, [features, navigation, pathname, router, user]);
@@ -152,8 +152,8 @@ export function AppShell({ children, title, eyebrow, action }: { children: React
 
   const links = navigation.filter((item) => {
     if (item.owner && user?.role !== "business_owner") return false;
-    if (item.staffSelf && user?.role === "staff") return true;
-    if (item.staffSelf && user?.role !== "staff") return false;
+    if (item.staffSelf && (user?.role === "staff" || user?.role === "sales_ref")) return true;
+    if (item.staffSelf && user?.role !== "staff" && user?.role !== "sales_ref") return false;
     if (item.feature && !features.includes(item.feature)) return false;
     return true;
   });

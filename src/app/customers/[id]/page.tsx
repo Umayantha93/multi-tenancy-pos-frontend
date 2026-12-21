@@ -9,6 +9,7 @@ import { buttonClass, ErrorMessage, inputClass, PageState, Panel } from "@/compo
 import { api, currentFeatures, formatDate, money } from "@/lib/api";
 import { billStatusClass, billStatusLabel } from "@/lib/bill-stamp";
 import { useBusinessProfile } from "@/lib/use-business-profile";
+import { CustomerKycFields, kycFromForm, type CustomerKyc } from "@/components/customer-kyc-fields";
 import { usesSiteJobs, usesVehicleJobs } from "@/lib/business-profiles";
 import { billShareUrl, whatsappHref } from "@/lib/whatsapp";
 
@@ -20,6 +21,10 @@ type CustomerDetail = {
   area?: string | null;
   credit_limit?: number | string | null;
   payment_terms_days?: number | null;
+  code?: string | null;
+  sales_ref_id?: number | null;
+  sales_ref?: { id: number; name: string; phone?: string | null } | null;
+  kyc?: CustomerKyc | null;
   sms_opt_in?: boolean;
   outstanding_balance?: number | string;
   outstanding_days?: number;
@@ -45,6 +50,7 @@ export default function CustomerDetailPage() {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
   const [canWhatsapp, setCanWhatsapp] = useState(false);
+  const [salesRefs, setSalesRefs] = useState<Array<{ id: number; name: string }>>([]);
   const profile = useBusinessProfile();
   const wholesale = profile.type === "wholesale";
 
@@ -54,6 +60,11 @@ export default function CustomerDetailPage() {
       .then(setCustomer)
       .catch((caught) => setError(caught.message));
   }, [id]);
+
+  useEffect(() => {
+    if (!wholesale) return;
+    api<Array<{ id: number; name: string }>>("/wholesale/sales-refs").then(setSalesRefs).catch(() => setSalesRefs([]));
+  }, [wholesale]);
 
   async function saveCustomer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -69,6 +80,9 @@ export default function CustomerDetailPage() {
           area: wholesale ? data.area || null : undefined,
           credit_limit: wholesale ? (data.credit_limit === "" ? null : data.credit_limit) : undefined,
           payment_terms_days: wholesale && data.payment_terms_days !== "" ? Number(data.payment_terms_days) : undefined,
+          code: wholesale ? data.code || null : undefined,
+          sales_ref_id: wholesale ? (data.sales_ref_id ? Number(data.sales_ref_id) : null) : undefined,
+          kyc: wholesale ? kycFromForm(new FormData(event.currentTarget)) : undefined,
           sms_opt_in: data.sms_opt_in === "on",
         }),
       });
@@ -99,12 +113,12 @@ export default function CustomerDetailPage() {
       <div className="grid gap-5 xl:grid-cols-[0.8fr_1.2fr]">
         <div className="space-y-5">
           <Panel className="p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+              <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase text-[#167c73]">Customer</p>
                 <h2 className="mt-1 font-display text-3xl font-semibold uppercase">{customer.name}</h2>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {canWhatsapp && Number(customer.outstanding_balance ?? 0) > 0 && customer.phone && (
                   <button
                     type="button"
@@ -117,20 +131,20 @@ export default function CustomerDetailPage() {
                       );
                       if (href) window.open(href, "_blank", "noopener,noreferrer");
                     }}
-                    className="flex h-8 items-center gap-1 border border-[#d7d3c8] px-3 text-xs font-bold uppercase"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap border border-[#d7d3c8] px-3 text-xs font-bold uppercase"
                   >
                     <MessageCircle size={13} /> Remind
                   </button>
                 )}
                 {wholesale && (
-                  <Link href={`/pos?customer_id=${customer.id}`} className="flex h-8 items-center bg-[#f5c842] px-3 text-xs font-bold uppercase">
+                  <Link href={`/pos?customer_id=${customer.id}`} className="inline-flex h-8 shrink-0 items-center whitespace-nowrap bg-[#f5c842] px-3 text-xs font-bold uppercase">
                     Sell on credit
                   </Link>
                 )}
-                <Link href={`/customers/${customer.id}/statement`} className="flex h-8 items-center gap-1 border border-[#d7d3c8] px-3 text-xs font-bold uppercase">
+                <Link href={`/customers/${customer.id}/statement`} className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap border border-[#d7d3c8] px-3 text-xs font-bold uppercase">
                   <Printer size={13} /> Statement
                 </Link>
-                <button type="button" onClick={() => setEditing((value) => !value)} className="flex h-8 items-center gap-1 border border-[#d7d3c8] px-3 text-xs font-bold uppercase">
+                <button type="button" onClick={() => setEditing((value) => !value)} className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap border border-[#d7d3c8] px-3 text-xs font-bold uppercase">
                   <Pencil size={13} /> {editing ? "Cancel" : "Edit"}
                 </button>
               </div>
@@ -142,9 +156,17 @@ export default function CustomerDetailPage() {
                 <label className="text-xs font-bold uppercase">Address<input name="address" defaultValue={customer.address ?? ""} className={`${inputClass} mt-2`} /></label>
                 {wholesale && (
                   <>
+                    <label className="text-xs font-bold uppercase">Customer code<input name="code" defaultValue={customer.code ?? ""} className={`${inputClass} mt-2`} /></label>
                     <label className="text-xs font-bold uppercase">Area<input name="area" defaultValue={customer.area ?? ""} className={`${inputClass} mt-2`} /></label>
+                    <label className="text-xs font-bold uppercase">Sales ref
+                      <select name="sales_ref_id" defaultValue={customer.sales_ref_id ?? ""} className={`${inputClass} mt-2`}>
+                        <option value="">Not assigned</option>
+                        {salesRefs.map((ref) => <option key={ref.id} value={ref.id}>{ref.name}</option>)}
+                      </select>
+                    </label>
                     <label className="text-xs font-bold uppercase">Credit limit<input name="credit_limit" type="number" min="0" step="0.01" defaultValue={customer.credit_limit ?? ""} placeholder="No cap" className={`${inputClass} mt-2`} /></label>
                     <label className="text-xs font-bold uppercase">Payment terms (days)<input name="payment_terms_days" type="number" min="0" max="365" defaultValue={customer.payment_terms_days ?? 30} className={`${inputClass} mt-2`} /></label>
+                    <CustomerKycFields kyc={customer.kyc} />
                   </>
                 )}
                 <label className="flex items-center gap-2 text-sm">
@@ -168,6 +190,10 @@ export default function CustomerDetailPage() {
                   <div className="flex justify-between border-b border-[#e2ded4] pb-3">
                     <dt className="text-[#6f746e]">Area</dt>
                     <dd className="text-right">{customer.area || "—"}</dd>
+                  </div>
+                  <div className="flex justify-between border-b border-[#e2ded4] pb-3">
+                    <dt className="text-[#6f746e]">Sales ref</dt>
+                    <dd className="text-right">{customer.sales_ref?.name || "—"}</dd>
                   </div>
                   <div className="flex justify-between border-b border-[#e2ded4] pb-3">
                     <dt className="text-[#6f746e]">Credit limit</dt>

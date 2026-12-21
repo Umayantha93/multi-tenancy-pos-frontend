@@ -71,6 +71,7 @@ const sharedPeopleFinance: Array<{ key: FeatureKey; name: string; group: string 
   { key: "billing", name: "Billing", group: "Service Intake" },
   { key: "bill_sms", name: "Bill SMS", group: "Service Intake" },
   { key: "bill_whatsapp", name: "WhatsApp bill share", group: "Service Intake" },
+  { key: "advance_payment", name: "Advance payment", group: "Service Intake" },
   { key: "bill_signatures", name: "Bill signatures", group: "Service Intake" },
   { key: "bank_details", name: "Bank details", group: "Service Intake" },
   { key: "bill_profits", name: "Bill Profits Analysis", group: "Service Intake" },
@@ -839,6 +840,8 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
       { href: "/parts", label: "Stock", icon: Boxes, feature: "parts_inventory" },
       suppliersNav,
       { href: "/wholesale/owners", label: "Owners", icon: Percent, owner: true },
+      { href: "/wholesale/targets", label: "Targets", icon: Target, feature: "billing" },
+      { href: "/wholesale/salaries", label: "Salaries", icon: Banknote, feature: "employees_management", owner: true },
       ...sharedNavTail,
     ],
     billItemTypes: [
@@ -961,40 +964,40 @@ export function usesDeviceJobs(type?: string | null): boolean {
 }
 
 export function optionalFeaturesFor(type?: string | null): FeatureKey[] {
-  if (type === "store") return ["repair_bills", "warranties", "purchase_orders", "part_fitment", "serial_inventory", "bill_whatsapp", "bill_signatures", "bank_details", "line_discounts", "line_vat", "sold_inventory_report"];
-  if (type === "mobile_shop") return ["purchase_orders", "part_fitment", "serial_inventory", "bill_whatsapp", "bill_signatures", "bank_details", "line_discounts", "line_vat", "sold_inventory_report"];
+  if (type === "store") return ["repair_bills", "warranties", "purchase_orders", "part_fitment", "serial_inventory", "bill_whatsapp", "advance_payment", "bill_signatures", "bank_details", "line_discounts", "line_vat", "sold_inventory_report"];
+  if (type === "mobile_shop") return ["purchase_orders", "part_fitment", "serial_inventory", "bill_whatsapp", "advance_payment", "bill_signatures", "bank_details", "line_discounts", "line_vat", "sold_inventory_report"];
   if (type === "garage") {
     return [
       "owner_bill_sms", "service_ops_report", "job_photos", "job_videos", "job_commissions",
       "free_service", "comeback_repair", "show_bill_technicians", "line_discounts", "line_vat",
       "admit_combined", "admit_paint", "admit_photos",
       "job_board", "job_bookings", "service_reminders",
-      "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "bill_signatures", "bank_details", "station_consumables",
+      "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "advance_payment", "bill_signatures", "bank_details", "station_consumables",
       "expense_job_split", "finance_report_export", "owe_in_register", "job_progress", "sold_inventory_report",
     ];
   }
-  if (type === "tyre") return ["comeback_repair", "sold_inventory_report", "job_bookings", "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "bill_signatures", "bank_details", "line_discounts", "line_vat"];
-  if (type === "paint") return ["comeback_repair", "sold_inventory_report", "job_progress", "job_bookings", "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "bill_signatures", "bank_details", "line_discounts", "line_vat"];
-  if (type === "device_repair") return ["comeback_repair", "sold_inventory_report", "job_bookings", "purchase_orders", "part_fitment", "serial_inventory", "cash_up", "bill_whatsapp", "bill_signatures", "bank_details", "line_discounts", "line_vat"];
+  if (type === "tyre") return ["comeback_repair", "sold_inventory_report", "job_bookings", "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "advance_payment", "bill_signatures", "bank_details", "line_discounts", "line_vat"];
+  if (type === "paint") return ["comeback_repair", "sold_inventory_report", "job_progress", "job_bookings", "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "advance_payment", "bill_signatures", "bank_details", "line_discounts", "line_vat"];
+  if (type === "device_repair") return ["comeback_repair", "sold_inventory_report", "job_bookings", "purchase_orders", "part_fitment", "serial_inventory", "cash_up", "bill_whatsapp", "advance_payment", "bill_signatures", "bank_details", "line_discounts", "line_vat"];
   if (type === "ac_service") {
     return [
       "job_photos", "job_videos", "job_commissions",
       "free_service", "comeback_repair", "show_bill_technicians", "line_discounts", "line_vat",
       "job_board", "job_bookings", "service_reminders", "station_consumables",
       "service_ops_report", "expense_job_split", "finance_report_export", "owe_in_register", "job_progress", "sold_inventory_report",
-      "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "bill_signatures", "bank_details",
+      "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "advance_payment", "bill_signatures", "bank_details",
     ];
   }
   if (type === "cctv") {
     return [
       "job_photos", "job_videos", "job_commissions", "show_bill_technicians", "comeback_repair",
       "line_discounts", "line_vat", "job_bookings", "serial_inventory", "sold_inventory_report",
-      "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "bill_signatures", "bank_details",
+      "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "advance_payment", "bill_signatures", "bank_details",
     ];
   }
-  if (type === "clothing") return ["customer_display", "cash_up", "bill_whatsapp", "bill_signatures", "bank_details", "line_discounts", "line_vat", "sold_inventory_report"];
-  if (type === "wholesale") return ["line_discounts", "line_vat", "bill_whatsapp", "bill_signatures", "bank_details"];
-  return ["cash_up", "bill_whatsapp", "bill_signatures", "bank_details", "line_discounts", "line_vat", "sold_inventory_report"];
+  if (type === "clothing") return ["customer_display", "cash_up", "bill_whatsapp", "advance_payment", "bill_signatures", "bank_details", "line_discounts", "line_vat", "sold_inventory_report"];
+  if (type === "wholesale") return ["line_discounts", "line_vat", "bill_whatsapp", "advance_payment", "bill_signatures", "bank_details"];
+  return ["cash_up", "bill_whatsapp", "advance_payment", "bill_signatures", "bank_details", "line_discounts", "line_vat", "sold_inventory_report"];
 }
 
 export function allowsPaintJobs(type?: string | null, features: string[] = []): boolean {

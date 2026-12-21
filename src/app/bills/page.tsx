@@ -23,7 +23,7 @@ type BillPage = {
 const PAGE_SIZE = 15;
 const PAGE_NUMBER_WINDOW = 10;
 const LIST_STATE_KEY = "pos-job-cards-list";
-const BILL_STATUSES = ["open", "partially_paid", "paid", "owe_in", "closed", "cheque"] as const;
+const BILL_STATUSES = ["quotation", "rejected", "open", "partially_paid", "paid", "owe_in", "closed", "cheque"] as const;
 
 type ListState = {
   page: number;

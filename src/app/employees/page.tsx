@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Eye, Fingerprint, Pencil, Plus, Power, X } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { buttonClass, ErrorMessage, inputClass, PageState, Panel } from "@/components/ui";
-import { api, Branch, currentFeatures, currentUser, formatDate, money } from "@/lib/api";
+import { api, Branch, currentFeatures, currentUser, formatDate, mediaUrl, money } from "@/lib/api";
 
 type Allowance = { name: string; amount: number | string; kind?: string; min_days?: number };
 type Shift = { id: number; name: string };
@@ -14,6 +14,7 @@ type Employee = {
   nic: string;
   phone: string;
   position: string;
+  photo_url?: string | null;
   base_salary: string;
   overtime_hourly_rate?: string;
   fingerprint_id?: string | null;
@@ -49,6 +50,7 @@ export default function EmployeesPage() {
   const [selected, setSelected] = useState<Employee | null>(null);
   const [error, setError] = useState("");
   const [payType, setPayType] = useState("monthly");
+  const wholesale = currentUser()?.tenant?.business_type === "wholesale";
 
   function load() {
     api<{ data: Employee[] }>(`/employees?per_page=100${showInactive ? "" : "&active_only=1"}`)
@@ -110,10 +112,14 @@ export default function EmployeesPage() {
         : [],
     };
     try {
-      if (mode === "edit" && selected) {
-        await api(`/employees/${selected.id}`, { method: "PUT", body: JSON.stringify(payload) });
-      } else {
-        await api("/employees", { method: "POST", body: JSON.stringify(payload) });
+      const saved = mode === "edit" && selected
+        ? await api<Employee>(`/employees/${selected.id}`, { method: "PUT", body: JSON.stringify(payload) })
+        : await api<Employee>("/employees", { method: "POST", body: JSON.stringify(payload) });
+      const photo = form.querySelector<HTMLInputElement>('input[name="photo"]')?.files?.[0];
+      if (photo) {
+        const body = new FormData();
+        body.append("photo", photo);
+        await api(`/employees/${saved.id}/photo`, { method: "POST", body });
       }
       form.reset();
       setMode(null);
@@ -174,9 +180,13 @@ export default function EmployeesPage() {
             <Panel key={employee.id} className="p-5">
               <button type="button" onClick={() => openView(employee)} className="w-full text-left">
                 <div className="flex items-start justify-between">
-                  <span className="grid size-12 place-items-center bg-[#242723] font-display text-xl text-white">
-                    {employee.name.split(" ").map((part) => part[0]).slice(0, 2).join("")}
-                  </span>
+                  {mediaUrl(employee.photo_url) ? (
+                    <img src={mediaUrl(employee.photo_url) ?? ""} alt="" className="size-12 object-cover" />
+                  ) : (
+                    <span className="grid size-12 place-items-center bg-[#242723] font-display text-xl text-white">
+                      {employee.name.split(" ").map((part) => part[0]).slice(0, 2).join("")}
+                    </span>
+                  )}
                   <span className={`flex items-center gap-1 px-2 py-1 text-[10px] font-bold ${employee.active ? "bg-[#167c73]/10 text-[#167c73]" : "bg-[#b84837]/10 text-[#b84837]"}`}>
                     <Fingerprint size={13} />{employee.fingerprint_id || "—"}
                   </span>
@@ -186,7 +196,7 @@ export default function EmployeesPage() {
                 <div className="mt-5 grid grid-cols-2 gap-3 border-t border-[#d7d3c8] pt-4 text-xs">
                   <div><p className="text-[#6f746e]">NIC</p><strong>{employee.nic}</strong></div>
                   <div><p className="text-[#6f746e]">Phone</p><strong>{employee.phone}</strong></div>
-                  <div className="col-span-2"><p className="text-[#6f746e]">Amount · {employee.pay_type === "daily" ? "Daily" : "Monthly"}</p><strong>{money(employee.pay_type === "daily" ? employee.daily_rate || 0 : employee.base_salary)}</strong></div>
+                  <div className="col-span-2"><p className="text-[#6f746e]">{wholesale ? "Monthly salary" : `Amount · ${employee.pay_type === "daily" ? "Daily" : "Monthly"}`}</p><strong>{money(employee.pay_type === "daily" ? employee.daily_rate || 0 : employee.base_salary)}</strong></div>
                 </div>
               </button>
               <div className="mt-4 flex gap-2 border-t border-[#d7d3c8] pt-4">
@@ -210,13 +220,16 @@ export default function EmployeesPage() {
               <button type="button" onClick={() => setMode(null)} aria-label="Close"><X /></button>
             </div>
             <div className="grid gap-4 p-5 sm:grid-cols-2 text-sm">
+              {mediaUrl(selected.photo_url) && (
+                <img src={mediaUrl(selected.photo_url) ?? ""} alt="" className="size-20 object-cover sm:col-span-2" />
+              )}
               {[
                 ["Full name", selected.name],
                 ["Position", selected.position],
                 ["NIC", selected.nic],
                 ["Phone", selected.phone],
                 ["Pay type", selected.pay_type === "daily" ? "Daily" : "Monthly"],
-                ["Amount", money(selected.pay_type === "daily" ? selected.daily_rate || 0 : selected.base_salary || 0)],
+                [wholesale ? "Monthly salary" : "Amount", money(selected.pay_type === "daily" ? selected.daily_rate || 0 : selected.base_salary || 0)],
                 ["OT hourly rate", selected.overtime_hourly_rate ? money(selected.overtime_hourly_rate) : "—"],
                 ["Fingerprint ID", selected.fingerprint_id || "—"],
                 ["Status", selected.active ? "Active" : "Inactive"],
@@ -282,6 +295,10 @@ export default function EmployeesPage() {
               <button type="button" onClick={() => setMode(null)} aria-label="Close"><X /></button>
             </div>
             <div className="grid gap-4 p-5 sm:grid-cols-2">
+              <label className="text-xs font-bold uppercase sm:col-span-2">
+                Photo
+                <input name="photo" type="file" accept="image/*" className={`${inputClass} mt-2`} />
+              </label>
               {[
                 ["name", "Full name", selected?.name ?? "", true],
                 ["nic", "NIC", selected?.nic ?? "", true],
@@ -310,7 +327,7 @@ export default function EmployeesPage() {
                 </select>
               </label>
               <label className="text-xs font-bold uppercase">
-                Amount
+                {wholesale ? "Monthly salary" : "Amount"}
                 <input
                   name="amount"
                   type="number"
