@@ -89,7 +89,6 @@ function PosPageInner() {
   const [lastPrices, setLastPrices] = useState<Record<number, number>>({});
   const [tendered, setTendered] = useState("");
   const [quotationDate, setQuotationDate] = useState("");
-  const [deliveryDate, setDeliveryDate] = useState("");
   const [salesRefId, setSalesRefId] = useState("");
   const [salesRefs, setSalesRefs] = useState<Array<{ id: number; name: string; phone?: string | null }>>([]);
   const scanRef = useRef<HTMLInputElement>(null);
@@ -106,7 +105,6 @@ function PosPageInner() {
     const today = new Date();
     const stamp = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
     setQuotationDate(stamp);
-    setDeliveryDate(stamp);
   }, [router]);
 
   useEffect(() => {
@@ -317,7 +315,6 @@ function PosPageInner() {
             payment_amount: isSalesRef || onCredit || payLater ? 0 : total,
             on_credit: isWholesale && onCredit && !isSalesRef,
             quotation_date: isWholesale ? quotationDate : undefined,
-            delivery_date: isWholesale ? deliveryDate : undefined,
             sales_ref_id: isWholesale && salesRefId ? Number(salesRefId) : undefined,
             override_credit_limit: isWholesale && overrideLimit,
             discount: discountAmount || null,
@@ -562,10 +559,6 @@ function PosPageInner() {
                 <label className="block text-[10px] font-bold uppercase text-[#6f746e]">
                   Quotation date
                   <input type="date" value={quotationDate} onChange={(event) => setQuotationDate(event.target.value)} className={`${inputClass} mt-1`} />
-                </label>
-                <label className="block text-[10px] font-bold uppercase text-[#6f746e]">
-                  Delivery date
-                  <input type="date" value={deliveryDate} onChange={(event) => setDeliveryDate(event.target.value)} className={`${inputClass} mt-1`} />
                 </label>
                 {!isSalesRef && salesRefs.length > 0 && (
                   <label className="block text-[10px] font-bold uppercase text-[#6f746e]">
