@@ -15,7 +15,7 @@ import { billNetTotal, billStamp, billStampDateLabel, billStatusLabel, garageBil
 import { BillStatusSeal } from "@/components/bill-status-seal";
 import { BillWatermark } from "@/components/bill-watermark";
 import { BillPrintClose } from "@/components/bill-print-close";
-import { WholesaleApprovePanel, WholesaleBillMeta, WholesaleOutstandingTable, WholesaleRejectedPanel, WholesaleReturnPanel, type OutstandingRow, type ReturnInvoice } from "@/components/wholesale-bill-extra";
+import { WholesaleApprovePanel, WholesaleBillMeta, WholesaleDeliveryDate, WholesaleOutstandingTable, WholesaleRejectedPanel, WholesaleReturnPanel, type OutstandingRow, type ReturnInvoice } from "@/components/wholesale-bill-extra";
 import { BillingBranchBanner } from "@/components/branch-chip";
 import { WarrantyFields, warrantyFromForm } from "@/components/warranty-fields";
 import { JobPhotos } from "@/components/job-photos";
@@ -4107,6 +4107,9 @@ export default function BillDetailPage() {
           )}
         </div>
       </div>
+      {profile.type === "wholesale" && bill.job_kind === "parts_sale" && (
+        <WholesaleDeliveryDate billId={bill.id} deliveryDate={bill.delivery_date} onDone={() => { load(); }} />
+      )}
       <WholesaleOutstandingTable rows={bill.customer_outstanding} />
       <BillPrintClose
         tenant={tenant}

@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { ErrorMessage, PageState, Panel, SuccessMessage, buttonClass, inputClass } from "@/components/ui";
 import { api, currentUser, money } from "@/lib/api";
@@ -38,6 +39,37 @@ type Report = {
   pdc: PdcRow[];
 };
 
+type SaleDetail = {
+  bill_id: number;
+  bill_number: string;
+  customer?: string | null;
+  date?: string | null;
+  delivery_date?: string | null;
+  total_sale: number;
+  srn?: number;
+  credit_note: number;
+  actual: number;
+};
+
+type CollectionDetail = {
+  bill_id: number;
+  bill_number: string;
+  customer?: string | null;
+  method: string;
+  cheque_number?: string | null;
+  cheque_status?: string | null;
+  amount: number;
+  date?: string | null;
+  collected: boolean;
+};
+
+type Details = {
+  kind: "sale" | "pdc";
+  sales_ref_id: number;
+  sales: SaleDetail[];
+  collections: CollectionDetail[];
+};
+
 type SalesRef = { id: number; name: string };
 
 function monthBounds(year: number, month: number) {
@@ -50,35 +82,66 @@ function monthBounds(year: number, month: number) {
 export default function WholesaleTargetsPage() {
   const now = new Date();
   const [owner, setOwner] = useState(false);
+  const [salesRefLogin, setSalesRefLogin] = useState(false);
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
+  const [filterRef, setFilterRef] = useState("");
   const [report, setReport] = useState<Report | null>(null);
   const [refs, setRefs] = useState<SalesRef[]>([]);
+  const [details, setDetails] = useState<Details | null>(null);
+  const [detailKey, setDetailKey] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
 
-  function load(nextYear = year, nextMonth = month) {
+  function load(nextYear = year, nextMonth = month, nextRef = filterRef) {
     const range = monthBounds(nextYear, nextMonth);
     setLoading(true);
     setError("");
-    api<Report>(`/wholesale/targets?from=${range.start}&to=${range.end}`)
+    setDetails(null);
+    setDetailKey("");
+    const params = new URLSearchParams({ from: range.start, to: range.end });
+    if (nextRef) params.set("sales_ref_id", nextRef);
+    api<Report>(`/wholesale/targets?${params}`)
       .then(setReport)
       .catch((caught) => setError(caught instanceof Error ? caught.message : "Could not load targets."))
       .finally(() => setLoading(false));
   }
 
   useEffect(() => {
-    setOwner(currentUser()?.role === "business_owner");
+    const role = currentUser()?.role;
+    setOwner(role === "business_owner");
+    setSalesRefLogin(role === "sales_ref");
     load();
-    api<SalesRef[]>("/wholesale/sales-refs").then(setRefs).catch(() => setRefs([]));
+    if (role !== "sales_ref") {
+      api<SalesRef[]>("/wholesale/sales-refs").then(setRefs).catch(() => setRefs([]));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function showMonth(nextYear = year, nextMonth = month) {
+  function showMonth(nextYear = year, nextMonth = month, nextRef = filterRef) {
     setYear(nextYear);
     setMonth(nextMonth);
-    load(nextYear, nextMonth);
+    setFilterRef(nextRef);
+    load(nextYear, nextMonth, nextRef);
+  }
+
+  async function openDetails(kind: "sale" | "pdc", salesRefId: number | null) {
+    if (!salesRefId || !report) return;
+    const key = `${kind}-${salesRefId}`;
+    if (detailKey === key) {
+      setDetailKey("");
+      setDetails(null);
+      return;
+    }
+    setError("");
+    try {
+      const result = await api<Details>(`/wholesale/targets/details?from=${report.from}&to=${report.to}&sales_ref_id=${salesRefId}&kind=${kind}`);
+      setDetails(result);
+      setDetailKey(key);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not load the target details.");
+    }
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -143,7 +206,17 @@ export default function WholesaleTargetsPage() {
             Year
             <input value={year} onChange={(event) => showMonth(Number(event.target.value) || year, month)} type="number" className={`${inputClass} mt-2 w-28`} />
           </label>
+          {!salesRefLogin && (
+            <label className="text-xs font-bold uppercase">
+              Sales ref
+              <select value={filterRef} onChange={(event) => showMonth(year, month, event.target.value)} className={`${inputClass} mt-2 w-56`}>
+                <option value="">All sales refs</option>
+                {refs.map((ref) => <option key={ref.id} value={ref.id}>{ref.name}</option>)}
+              </select>
+            </label>
+          )}
         </div>
+        {salesRefLogin && <p className="mt-3 text-xs text-[#6f746e]">You can see only your own sale and collection targets.</p>}
       </Panel>
 
       {owner && (
@@ -180,7 +253,7 @@ export default function WholesaleTargetsPage() {
           <Panel>
             <div className="border-b border-[#d7d3c8] px-5 py-4">
               <h2 className="font-display text-2xl font-semibold uppercase">Sale targets</h2>
-              <p className="text-xs text-[#6f746e]">{report.from} to {report.to}</p>
+              <p className="text-xs text-[#6f746e]">{report.from} to {report.to}. Click Sales short to see the invoices behind that number.</p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[960px] text-left text-sm">
@@ -210,7 +283,11 @@ export default function WholesaleTargetsPage() {
                       <td>{money(row.credit_note)}</td>
                       <td>{money(row.actual_sales)}</td>
                       <td>{row.achievement}%</td>
-                      <td className="pr-4">{money(row.sales_short)}</td>
+                      <td className="pr-4">
+                        <button type="button" className="font-semibold text-[#167c73] underline" onClick={() => void openDetails("sale", row.sales_ref_id)}>
+                          {money(row.sales_short)}
+                        </button>
+                      </td>
                     </tr>
                   ))}
                   {salesTotal && (
@@ -230,12 +307,46 @@ export default function WholesaleTargetsPage() {
               </table>
               {report.sales.length === 0 && <p className="p-6 text-sm text-[#6f746e]">No sale targets or sales in this range.</p>}
             </div>
+            {details?.kind === "sale" && (
+              <div className="border-t border-[#d7d3c8] px-5 py-4">
+                <p className="text-xs font-bold uppercase text-[#167c73]">Sale details</p>
+                <table className="mt-3 w-full text-left text-sm">
+                  <thead className="text-[10px] uppercase text-[#6f746e]">
+                    <tr>
+                      <th className="py-2">Bill</th>
+                      <th>Customer</th>
+                      <th>Date</th>
+                      <th>Delivery</th>
+                      <th>Total sale</th>
+                      <th>SRN</th>
+                      <th>Credit note</th>
+                      <th>Actual</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {details.sales.map((row) => (
+                      <tr key={`${row.bill_id}-${row.date}`} className="border-t border-[#e2ded4]">
+                        <td className="py-2"><Link href={`/bills/${row.bill_id}`} className="font-semibold text-[#167c73]">{row.bill_number}</Link></td>
+                        <td>{row.customer || "—"}</td>
+                        <td>{row.date || "—"}</td>
+                        <td>{row.delivery_date || "—"}</td>
+                        <td>{money(row.total_sale)}</td>
+                        <td>{money(row.srn ?? 0)}</td>
+                        <td>{money(row.credit_note)}</td>
+                        <td>{money(row.actual)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {details.sales.length === 0 && <p className="text-sm text-[#6f746e]">No sales in this month for that sales ref.</p>}
+              </div>
+            )}
           </Panel>
 
           <Panel>
             <div className="border-b border-[#d7d3c8] px-5 py-4">
               <h2 className="font-display text-2xl font-semibold uppercase">PDC collections</h2>
-              <p className="text-xs text-[#6f746e]">{report.from} to {report.to}</p>
+              <p className="text-xs text-[#6f746e]">{report.from} to {report.to}. Click Collection short to see collected and pending amounts.</p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[860px] text-left text-sm">
@@ -261,7 +372,11 @@ export default function WholesaleTargetsPage() {
                       <td>{money(row.direct_deposit)}</td>
                       <td>{money(row.actual_collection)}</td>
                       <td>{row.achievement}%</td>
-                      <td className="pr-4">{money(row.collection_short)}</td>
+                      <td className="pr-4">
+                        <button type="button" className="font-semibold text-[#167c73] underline" onClick={() => void openDetails("pdc", row.sales_ref_id)}>
+                          {money(row.collection_short)}
+                        </button>
+                      </td>
                     </tr>
                   ))}
                   {pdcTotal && (
@@ -279,6 +394,38 @@ export default function WholesaleTargetsPage() {
               </table>
               {report.pdc.length === 0 && <p className="p-6 text-sm text-[#6f746e]">No PDC targets or collections in this range.</p>}
             </div>
+            {details?.kind === "pdc" && (
+              <div className="border-t border-[#d7d3c8] px-5 py-4">
+                <p className="text-xs font-bold uppercase text-[#167c73]">Collection details</p>
+                <table className="mt-3 w-full text-left text-sm">
+                  <thead className="text-[10px] uppercase text-[#6f746e]">
+                    <tr>
+                      <th className="py-2">Bill</th>
+                      <th>Customer</th>
+                      <th>Method</th>
+                      <th>Cheque</th>
+                      <th>Date</th>
+                      <th>Amount</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {details.collections.map((row, index) => (
+                      <tr key={`${row.bill_id}-${row.cheque_number ?? row.method}-${index}`} className="border-t border-[#e2ded4]">
+                        <td className="py-2"><Link href={`/bills/${row.bill_id}`} className="font-semibold text-[#167c73]">{row.bill_number}</Link></td>
+                        <td>{row.customer || "—"}</td>
+                        <td>{row.method.replace("_", " ")}</td>
+                        <td>{row.cheque_number || "—"}</td>
+                        <td>{row.date || "—"}</td>
+                        <td>{money(row.amount)}</td>
+                        <td>{row.collected ? "Collected" : (row.cheque_status || "Pending")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {details.collections.length === 0 && <p className="text-sm text-[#6f746e]">No collections in this month for that sales ref.</p>}
+              </div>
+            )}
           </Panel>
         </div>
       )}
