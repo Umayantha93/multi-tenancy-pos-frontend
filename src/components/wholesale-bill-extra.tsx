@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { api, formatDate, money } from "@/lib/api";
 import { buttonClass, ErrorMessage, inputClass } from "@/components/ui";
@@ -25,6 +25,57 @@ export type ReturnInvoice = {
   notes?: string | null;
   items?: Array<{ id: number; quantity: string | number; line_total: string | number; bill_item?: { description?: string } | null }>;
 };
+
+export function WholesaleDeliveryDate({
+  billId,
+  deliveryDate,
+  onDone,
+}: {
+  billId: number;
+  deliveryDate?: string | null;
+  onDone: () => void;
+}) {
+  const [value, setValue] = useState(deliveryDate ? String(deliveryDate).slice(0, 10) : "");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setValue(deliveryDate ? String(deliveryDate).slice(0, 10) : "");
+  }, [deliveryDate]);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!value) {
+      setError("Choose the delivery date.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      await api(`/wholesale/bills/${billId}/delivery-date`, {
+        method: "PUT",
+        body: JSON.stringify({ delivery_date: value }),
+      });
+      onDone();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save the delivery date.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="no-print mb-4 border border-[#d7d3c8] bg-[#fbfaf6] p-4">
+      <p className="text-xs font-bold uppercase text-[#167c73]">Delivery date</p>
+      <p className="mt-1 text-sm text-[#6f746e]">Set this after the sale is created. Wholesale deliveries usually go out the next day. Outstanding days count from this date.</p>
+      {error && <div className="mt-3"><ErrorMessage message={error} /></div>}
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <input type="date" value={value} onChange={(event) => setValue(event.target.value)} className={inputClass} />
+        <button disabled={saving} className={buttonClass}>{saving ? "Saving..." : "Save delivery date"}</button>
+      </div>
+    </form>
+  );
+}
 
 export function WholesaleBillMeta({
   salesRef,
