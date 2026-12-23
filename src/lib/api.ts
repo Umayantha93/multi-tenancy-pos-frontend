@@ -175,6 +175,9 @@ export type Tenant = {
   bank_branch?: string | null;
   bank_account_name?: string | null;
   bank_account_number?: string | null;
+  show_bill_signatures?: boolean;
+  show_advance_payment?: boolean;
+  show_bank_details?: boolean;
   next_bill_number?: string | null;
   owner_email?: string | null;
   owner_phone?: string | null;

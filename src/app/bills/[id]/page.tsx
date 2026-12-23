@@ -4113,9 +4113,9 @@ export default function BillDetailPage() {
       <WholesaleOutstandingTable rows={bill.customer_outstanding} />
       <BillPrintClose
         tenant={tenant}
-        showSignatures={features.includes("bill_signatures")}
-        showAdvancePayment={features.includes("advance_payment")}
-        showBank={features.includes("bank_details")}
+        showSignatures={features.includes("bill_signatures") && Boolean(tenant?.show_bill_signatures)}
+        showAdvancePayment={features.includes("advance_payment") && Boolean(tenant?.show_advance_payment)}
+        showBank={features.includes("bank_details") && Boolean(tenant?.show_bank_details)}
         total={billNetTotal(bill)}
       />
       </div>
