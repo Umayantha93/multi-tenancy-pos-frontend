@@ -310,7 +310,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   }
   html.thermal-print .bill-print-date {
     display: block !important;
-    font-size: 10px !important;
+    font-size: 12px !important;
     font-weight: 700 !important;
     color: #000 !important;
   }
@@ -416,5 +416,34 @@ button, a { -webkit-tap-highlight-color: transparent; }
   html.thermal-print .bill-watermark,
   html.thermal-print .bill-print-close {
     display: none !important;
+  }
+}
+
+@media print {
+  html:not(.thermal-print) .garage-bill-print .bill-letterhead img {
+    height: 3.4rem !important;
+    width: 3.4rem !important;
+  }
+  html:not(.thermal-print) .garage-bill-print .bill-letterhead .font-display {
+    font-size: 1.7rem !important;
+    line-height: 1.1 !important;
+  }
+  html:not(.thermal-print) .garage-bill-print .bill-print-date {
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    color: #20221f !important;
+  }
+  html:not(.thermal-print) .garage-bill-print .bill-items-table col.bill-col-type {
+    width: 0 !important;
+  }
+  html:not(.thermal-print) .garage-bill-print .bill-col-type {
+    width: 0 !important;
+    max-width: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    font-size: 0 !important;
+    line-height: 0 !important;
+    color: transparent !important;
+    border: none !important;
   }
 }

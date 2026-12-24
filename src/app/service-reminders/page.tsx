@@ -3,14 +3,16 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
-import { buttonClass, ErrorMessage, inputClass, PageState, Panel } from "@/components/ui";
+import { buttonClass, ErrorMessage, PageState, Panel } from "@/components/ui";
 import { api, currentFeatures, formatDate } from "@/lib/api";
 import { useT } from "@/lib/locale";
 
 type Row = {
   id: number;
   bill_number: string;
-  next_service_due_on?: string | null;
+  admission_date?: string | null;
+  reminder_due_on?: string | null;
+  reminder_is_due?: boolean;
   next_service_mileage?: number | string | null;
   service_reminder_sent_at?: string | null;
   customer?: { name: string; phone?: string | null } | null;
@@ -22,7 +24,6 @@ export default function ServiceRemindersPage() {
   const [sessionReady, setSessionReady] = useState(false);
   const [allowed, setAllowed] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
-  const [days, setDays] = useState("14");
   const [includeSent, setIncludeSent] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -32,12 +33,12 @@ export default function ServiceRemindersPage() {
     if (!allowed) return;
     setLoading(true);
     setError("");
-    const params = new URLSearchParams({ days, include_sent: includeSent ? "1" : "0" });
+    const params = new URLSearchParams({ include_sent: includeSent ? "1" : "0" });
     api<{ data: Row[] }>(`/service-reminders?${params}`)
       .then((result) => setRows(result.data))
       .catch((caught) => setError(caught instanceof Error ? caught.message : t("reminders.load_failed")))
       .finally(() => setLoading(false));
-  }, [allowed, days, includeSent, t]);
+  }, [allowed, includeSent, t]);
 
   useEffect(() => {
     setAllowed(currentFeatures().includes("service_reminders"));
@@ -73,10 +74,6 @@ export default function ServiceRemindersPage() {
       <>
       <p className="mb-5 max-w-2xl text-sm text-[#6f746e]">{t("reminders.intro")}</p>
       <div className="mb-5 flex flex-wrap items-end gap-3">
-        <label className="text-sm font-semibold">
-          {t("reminders.days")}
-          <input type="number" min={1} max={90} value={days} onChange={(event) => setDays(event.target.value)} className={`${inputClass} mt-2 w-24`} />
-        </label>
         <label className="flex h-8 items-center gap-2 text-sm">
           <input type="checkbox" checked={includeSent} onChange={(event) => setIncludeSent(event.target.checked)} className="size-4 accent-[#167c73]" />
           {t("reminders.include_sent")}
@@ -91,6 +88,7 @@ export default function ServiceRemindersPage() {
                 <tr>
                   <th className="px-5 py-3">{t("common.customer")}</th>
                   <th>{t("common.vehicle")}</th>
+                  <th>{t("reminders.service_date")}</th>
                   <th>{t("reminders.due")}</th>
                   <th>{t("bill.next_service")}</th>
                   <th className="pr-5">{t("reminders.actions")}</th>
@@ -104,7 +102,13 @@ export default function ServiceRemindersPage() {
                       <p className="text-xs text-[#6f746e]">{row.bill_number}</p>
                     </td>
                     <td>{row.vehicle?.number_plate ?? "—"}</td>
-                    <td>{row.next_service_due_on ? formatDate(row.next_service_due_on) : "—"}</td>
+                    <td>{row.admission_date ? formatDate(row.admission_date) : "—"}</td>
+                    <td>
+                      {row.reminder_due_on ? formatDate(row.reminder_due_on) : "—"}
+                      {!row.service_reminder_sent_at && (
+                        <p className="text-[11px] text-[#6f746e]">{row.reminder_is_due ? t("reminders.due") : t("reminders.waiting")}</p>
+                      )}
+                    </td>
                     <td>{row.next_service_mileage != null ? `${Number(row.next_service_mileage).toLocaleString()} km` : "—"}</td>
                     <td className="pr-5">
                       <div className="flex flex-wrap gap-2">

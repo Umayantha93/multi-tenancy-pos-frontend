@@ -2292,7 +2292,7 @@ export default function BillDetailPage() {
           </button>
         </div>
       )}
-      <div className={`bill-print-sheet min-w-0 max-w-full ${!isClosed && Number(bill.balance_due) > 0 ? "pb-12 xl:pb-0" : ""}`}>
+      <div className={`bill-print-sheet min-w-0 max-w-full ${isGarage ? "garage-bill-print" : ""} ${!isClosed && Number(bill.balance_due) > 0 ? "pb-12 xl:pb-0" : ""}`}>
       <BillWatermark src={printWithLogo ? logoUrl : null} printOnly />
 
       <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[1.55fr_0.75fr] print:block print:space-y-2">
@@ -4113,9 +4113,9 @@ export default function BillDetailPage() {
       <WholesaleOutstandingTable rows={bill.customer_outstanding} />
       <BillPrintClose
         tenant={tenant}
-        showSignatures={features.includes("bill_signatures")}
-        showAdvancePayment={features.includes("advance_payment")}
-        showBank={features.includes("bank_details")}
+        showSignatures={features.includes("bill_signatures") && Boolean(tenant?.show_bill_signatures)}
+        showAdvancePayment={features.includes("advance_payment") && Boolean(tenant?.show_advance_payment)}
+        showBank={features.includes("bank_details") && Boolean(tenant?.show_bank_details)}
         total={billNetTotal(bill)}
       />
       </div>

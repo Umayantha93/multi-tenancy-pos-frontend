@@ -88,7 +88,7 @@ const featureGroups = [
       ["Technicians on the bill", "Print the technician’s name on each labor and service line."],
       ["Free service", "Mark a job free for the customer, including parts. Technician commission still uses the line prices."],
       ["Job commission", "Monthly commission for the team on paid jobs. Repair labor counts in full, service labor at half, and the employee receives 10% of the amount above salary."],
-      ["Next-service reminders", "An SMS or WhatsApp before the next service date, for garages that run service jobs and bill SMS."],
+      ["50-day SMS reminder", "An automatic SMS 50 days after a garage service job. Repair and combined jobs are skipped. Super-admin turns this on."],
       ["Salon appointments", "Book salon appointments, packages, and add-ons."],
       ["Cottage stays", "Rooms, nightly rates, check-in, and charges for meals and extras."],
       ["Store and phone repairs", "A repair bill next to counter sales, with its own profit, for stores and mobile shops."],

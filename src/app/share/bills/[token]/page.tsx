@@ -227,7 +227,7 @@ export default function SharedBillPage() {
         </div>
       </div>
 
-      <div className="bill-print-sheet overflow-hidden border border-[#e2ddd0] bg-white print:border-0">
+      <div className={`bill-print-sheet overflow-hidden border border-[#e2ddd0] bg-white print:border-0 ${bill.tenant?.business_type === "garage" ? "garage-bill-print" : ""}`}>
         <BillWatermark src={printWithLogo ? logoUrl : null} />
         <div className="bill-letterhead overflow-hidden border-b border-[#e2ddd0] p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -250,7 +250,7 @@ export default function SharedBillPage() {
                 <p className="mt-1 text-sm text-[#6f746e]">{bill.bill_number}</p>
                 {bill.is_free && <p className="mt-1 text-xs font-bold uppercase tracking-wide text-[#167c73]">{t("bill.free")}</p>}
                 {bill.is_comeback && <p className="mt-1 text-xs font-bold uppercase tracking-wide text-[#b84837]">{t("bill.comeback_badge")}</p>}
-                <p className="mt-1 text-sm text-[#6f746e]">{t("print.date", { date: formatDate(bill.admission_date) })}</p>
+                <p className="bill-print-date mt-1 text-sm text-[#6f746e]">{t("print.date", { date: formatDate(bill.admission_date) })}</p>
                 <div className="mt-1.5 space-y-0.5 text-sm print:text-xs">
                   {(bill.branch?.address || bill.tenant?.address) && <p>{bill.branch?.address || bill.tenant?.address}</p>}
                   {bill.tenant?.tin && <p>{t("common.tin")}: {bill.tenant.tin}</p>}
