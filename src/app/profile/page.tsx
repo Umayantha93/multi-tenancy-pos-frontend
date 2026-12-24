@@ -22,14 +22,23 @@ export default function ProfilePage() {
   const [savingHalf, setSavingHalf] = useState(false);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [features, setFeatures] = useState<string[]>([]);
+  const [showBillSignatures, setShowBillSignatures] = useState(false);
+  const [showAdvancePayment, setShowAdvancePayment] = useState(false);
+  const [showBankDetails, setShowBankDetails] = useState(false);
 
   useEffect(() => {
     setUser(currentUser());
     setFeatures(currentFeatures());
+    setShowBillSignatures(Boolean(currentUser()?.tenant?.show_bill_signatures));
+    setShowAdvancePayment(Boolean(currentUser()?.tenant?.show_advance_payment));
+    setShowBankDetails(Boolean(currentUser()?.tenant?.show_bank_details));
     api<{ user: User; features?: string[] }>("/user").then((result) => {
       setUser(result.user);
       setBillPrefix(result.user.tenant?.bill_prefix ?? "");
       setHalfView(Boolean(result.user.tenant?.half_view));
+      setShowBillSignatures(Boolean(result.user.tenant?.show_bill_signatures));
+      setShowAdvancePayment(Boolean(result.user.tenant?.show_advance_payment));
+      setShowBankDetails(Boolean(result.user.tenant?.show_bank_details));
       if (result.features) setFeatures(result.features);
     }).catch((caught) => setError(caught.message));
   }, []);
@@ -53,11 +62,23 @@ export default function ProfilePage() {
     if (canShortBills && !billLocked && !billsFrozen) {
       formData.set("bill_prefix", billPrefix);
     }
+    if (features.includes("bill_signatures")) {
+      formData.set("show_bill_signatures", showBillSignatures ? "1" : "0");
+    }
+    if (features.includes("advance_payment")) {
+      formData.set("show_advance_payment", showAdvancePayment ? "1" : "0");
+    }
+    if (features.includes("bank_details")) {
+      formData.set("show_bank_details", showBankDetails ? "1" : "0");
+    }
     try {
       const updated = await api<NonNullable<User["tenant"]>>("/tenant/profile", { method: "POST", body: formData });
       const next = { ...user!, tenant: { ...tenant!, ...updated } };
       setUser(next);
       setBillPrefix(updated.bill_prefix ?? "");
+      setShowBillSignatures(Boolean(updated.show_bill_signatures));
+      setShowAdvancePayment(Boolean(updated.show_advance_payment));
+      setShowBankDetails(Boolean(updated.show_bank_details));
       const token = localStorage.getItem("garage_token");
       if (token) storeSession(token, next, currentFeatures());
       setNotice("Shop details saved.");
@@ -256,41 +277,82 @@ export default function ProfilePage() {
                 )}
               </div>
             )}
-            {features.includes("advance_payment") && (
-              <label className="text-xs font-bold uppercase">
-                Advance payment (%)
-                <input
-                  name="advance_payment_percent"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.01"
-                  defaultValue={tenant.advance_payment_percent ?? ""}
-                  placeholder="e.g. 30"
-                  className={`${inputClass} mt-2 font-normal normal-case`}
-                />
-                <span className="mt-1 block text-[11px] font-normal normal-case text-[#6f746e]">Printed on the full bill. Leave blank to skip the advance note.</span>
-              </label>
-            )}
-            {features.includes("bank_details") && (
-              <div className="grid gap-4 border border-[#d7d3c8] bg-[#fbfaf6] p-4 sm:grid-cols-2">
-                <p className="text-xs font-bold uppercase sm:col-span-2">Bank details</p>
-                <label className="text-xs font-bold uppercase">
-                  Bank
-                  <input name="bank_name" defaultValue={tenant.bank_name ?? ""} className={`${inputClass} mt-2 font-normal normal-case`} />
-                </label>
-                <label className="text-xs font-bold uppercase">
-                  Branch
-                  <input name="bank_branch" defaultValue={tenant.bank_branch ?? ""} className={`${inputClass} mt-2 font-normal normal-case`} />
-                </label>
-                <label className="text-xs font-bold uppercase">
-                  Account name
-                  <input name="bank_account_name" defaultValue={tenant.bank_account_name ?? ""} className={`${inputClass} mt-2 font-normal normal-case`} />
-                </label>
-                <label className="text-xs font-bold uppercase">
-                  Account number
-                  <input name="bank_account_number" defaultValue={tenant.bank_account_number ?? ""} className={`${inputClass} mt-2 font-normal normal-case`} />
-                </label>
+            {(features.includes("bill_signatures") || features.includes("advance_payment") || features.includes("bank_details")) && (
+              <div className="grid gap-4 border border-[#d7d3c8] bg-[#fbfaf6] p-4">
+                <p className="text-xs font-bold uppercase">Print on the full bill</p>
+                <p className="text-sm text-[#6f746e]">Leave a box unchecked to hide that block. New shops start unchecked.</p>
+                {features.includes("bill_signatures") && (
+                  <label className="flex items-center gap-3 text-sm font-semibold">
+                    <input
+                      type="checkbox"
+                      name="show_bill_signatures"
+                      checked={showBillSignatures}
+                      onChange={(event) => setShowBillSignatures(event.target.checked)}
+                      className="size-4 accent-[#167c73]"
+                    />
+                    Bill signatures
+                  </label>
+                )}
+                {features.includes("advance_payment") && (
+                  <div className="grid gap-3">
+                    <label className="flex items-center gap-3 text-sm font-semibold">
+                      <input
+                        type="checkbox"
+                        name="show_advance_payment"
+                        checked={showAdvancePayment}
+                        onChange={(event) => setShowAdvancePayment(event.target.checked)}
+                        className="size-4 accent-[#167c73]"
+                      />
+                      Advance payment
+                    </label>
+                    <label className="text-xs font-bold uppercase">
+                      Advance payment (%)
+                      <input
+                        name="advance_payment_percent"
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        defaultValue={tenant.advance_payment_percent ?? ""}
+                        placeholder="e.g. 30"
+                        className={`${inputClass} mt-2 font-normal normal-case`}
+                      />
+                      <span className="mt-1 block text-[11px] font-normal normal-case text-[#6f746e]">Printed on the full bill when Advance payment is checked. Leave blank to skip the advance note.</span>
+                    </label>
+                  </div>
+                )}
+                {features.includes("bank_details") && (
+                  <div className="grid gap-3">
+                    <label className="flex items-center gap-3 text-sm font-semibold">
+                      <input
+                        type="checkbox"
+                        name="show_bank_details"
+                        checked={showBankDetails}
+                        onChange={(event) => setShowBankDetails(event.target.checked)}
+                        className="size-4 accent-[#167c73]"
+                      />
+                      Bank details
+                    </label>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <label className="text-xs font-bold uppercase">
+                        Bank
+                        <input name="bank_name" defaultValue={tenant.bank_name ?? ""} className={`${inputClass} mt-2 font-normal normal-case`} />
+                      </label>
+                      <label className="text-xs font-bold uppercase">
+                        Branch
+                        <input name="bank_branch" defaultValue={tenant.bank_branch ?? ""} className={`${inputClass} mt-2 font-normal normal-case`} />
+                      </label>
+                      <label className="text-xs font-bold uppercase">
+                        Account name
+                        <input name="bank_account_name" defaultValue={tenant.bank_account_name ?? ""} className={`${inputClass} mt-2 font-normal normal-case`} />
+                      </label>
+                      <label className="text-xs font-bold uppercase">
+                        Account number
+                        <input name="bank_account_number" defaultValue={tenant.bank_account_number ?? ""} className={`${inputClass} mt-2 font-normal normal-case`} />
+                      </label>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
             <button disabled={saving} className={buttonClass}>{saving ? "Saving..." : "Save shop details"}</button>
