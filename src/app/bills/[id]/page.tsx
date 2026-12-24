@@ -2292,7 +2292,7 @@ export default function BillDetailPage() {
           </button>
         </div>
       )}
-      <div className={`bill-print-sheet min-w-0 max-w-full ${!isClosed && Number(bill.balance_due) > 0 ? "pb-12 xl:pb-0" : ""}`}>
+      <div className={`bill-print-sheet min-w-0 max-w-full ${isGarage ? "garage-bill-print" : ""} ${!isClosed && Number(bill.balance_due) > 0 ? "pb-12 xl:pb-0" : ""}`}>
       <BillWatermark src={printWithLogo ? logoUrl : null} printOnly />
 
       <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[1.55fr_0.75fr] print:block print:space-y-2">
