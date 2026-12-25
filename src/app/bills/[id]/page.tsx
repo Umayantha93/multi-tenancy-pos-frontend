@@ -143,6 +143,7 @@ type Bill = {
     discount_percent?: string | number | null;
     line_vat?: string | number | null;
     line_discount?: string | number | null;
+    line_extra?: string | number | null;
     is_free?: boolean;
     below_cost?: boolean;
     line_total: string;
@@ -387,6 +388,7 @@ export default function BillDetailPage() {
   const canComeback = features.includes("comeback_repair");
   const canLineDiscount = features.includes("line_discounts");
   const canLineVat = features.includes("line_vat");
+  const canLineExtra = features.includes("line_extra");
   const itemColumnCount = 5 + (canLineVat ? 1 : 0) + (canLineDiscount ? 1 : 0);
   const canAssignLine = canCommission || canShowTechnicians;
   const canJobBoard = features.includes("job_board");
@@ -1417,6 +1419,25 @@ export default function BillDetailPage() {
       load();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t("bill.err_discount"));
+    } finally {
+      setSavingLaborHours(null);
+    }
+  }
+
+  async function saveLineExtra(itemId: number, extra: string) {
+    if (isLocked) return;
+    const amount = Number(extra);
+    if (extra.trim() === "" || !Number.isFinite(amount) || amount < 0) {
+      setError(t("bill.err_extra"));
+      return;
+    }
+    setSavingLaborHours(itemId);
+    setError("");
+    try {
+      await api(`/bills/${id}/items/${itemId}`, { method: "PUT", body: JSON.stringify({ line_extra: amount }) });
+      load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t("bill.err_extra"));
     } finally {
       setSavingLaborHours(null);
     }
@@ -2676,6 +2697,7 @@ export default function BillDetailPage() {
                   <col className="bill-col-rate w-[14%]" />
                   {canLineVat && <col className="bill-col-vat w-[10%]" />}
                   {canLineDiscount && <col className="bill-col-discount w-[14%]" />}
+                  {canLineExtra && <col className="bill-col-extra no-print w-[12%]" />}
                   <col className="bill-col-total w-[14%]" />
                   {!isLocked && <col className="no-print w-10" />}
                 </colgroup>
@@ -2687,6 +2709,7 @@ export default function BillDetailPage() {
                     <th className="bill-col-rate px-2 py-2 text-right">{t("bill.rate")}</th>
                     {canLineVat && <th className="bill-col-vat px-2 py-2 text-right">{t("bill.line_vat")}</th>}
                     {canLineDiscount && <th className="bill-col-discount px-2 py-2 text-right">{t("bill.line_discount")}</th>}
+                    {canLineExtra && <th className="bill-col-extra no-print px-2 py-2 text-right">{t("bill.line_extra")}</th>}
                     <th className="bill-col-total px-3 py-2 text-right">{t("common.total")}</th>
                     {!isLocked && <th className="no-print px-2 py-2" />}
                   </tr>
@@ -2725,6 +2748,8 @@ export default function BillDetailPage() {
                             onSaveVat={saveLineVat}
                             showLineDiscount={canLineDiscount}
                             onSaveDiscount={saveLineDiscount}
+                            showLineExtra={canLineExtra}
+                            onSaveExtra={saveLineExtra}
                             showFree={canFreeService}
                             savingFree={savingFreeId === item.id}
                             onToggleFree={toggleLineFree}
@@ -2756,6 +2781,7 @@ export default function BillDetailPage() {
                             <td className="bill-col-rate px-2 py-2 whitespace-nowrap text-right tabular-nums">—</td>
                             {canLineVat && <td className="bill-col-vat px-2 py-2 text-right tabular-nums">—</td>}
                             {canLineDiscount && <td className="bill-col-discount px-2 py-2 text-right tabular-nums">—</td>}
+                            {canLineExtra && <td className="bill-col-extra no-print px-2 py-2 text-right tabular-nums">—</td>}
                             <td className="bill-col-total px-3 py-2 whitespace-nowrap text-right tabular-nums">
                               <span className={hidePrintMoney ? "print:hidden" : ""}>{money(row.total)}</span>
                               {hidePrintMoney && <span className="hidden print:inline">—</span>}
@@ -2793,6 +2819,8 @@ export default function BillDetailPage() {
                               onSaveVat={saveLineVat}
                               showLineDiscount={canLineDiscount}
                               onSaveDiscount={saveLineDiscount}
+                              showLineExtra={canLineExtra}
+                              onSaveExtra={saveLineExtra}
                               showFree={canFreeService}
                               savingFree={savingFreeId === item.id}
                               onToggleFree={toggleLineFree}
@@ -2823,6 +2851,8 @@ export default function BillDetailPage() {
                         onSaveVat={saveLineVat}
                         showLineDiscount={canLineDiscount}
                         onSaveDiscount={saveLineDiscount}
+                        showLineExtra={canLineExtra}
+                        onSaveExtra={saveLineExtra}
                         showFree={canFreeService}
                         savingFree={savingFreeId === row.item.id}
                         onToggleFree={toggleLineFree}
@@ -2853,6 +2883,7 @@ export default function BillDetailPage() {
                         </td>
                         {canLineVat && <td className="bill-col-vat" />}
                         {canLineDiscount && <td className="bill-col-discount" />}
+                        {canLineExtra && <td className="bill-col-extra no-print" />}
                         <td className="bill-col-total px-3 py-2 whitespace-nowrap text-right font-semibold tabular-nums">
                           <span className={hidePrintMoney ? "print:hidden" : ""}>-{money(item.line_total)}</span>
                           {hidePrintMoney && <span className="hidden print:inline">—</span>}
@@ -4150,6 +4181,14 @@ export default function BillDetailPage() {
   );
 }
 
+function customerPrintRate(item: { quantity: string; unit_price: string; line_extra?: string | number | null; is_free?: boolean }) {
+  const extra = Number(item.line_extra || 0);
+  const quantity = Number(item.quantity) || 0;
+  const unit = Number(item.unit_price);
+  if (item.is_free || extra <= 0 || quantity <= 0) return unit;
+  return (unit * quantity + extra) / quantity;
+}
+
 function ChargeItemRow({
   item,
   profile,
@@ -4166,6 +4205,8 @@ function ChargeItemRow({
   onSaveVat,
   showLineDiscount = false,
   onSaveDiscount,
+  showLineExtra = false,
+  onSaveExtra,
   showFree = false,
   savingFree = false,
   onToggleFree,
@@ -4186,6 +4227,7 @@ function ChargeItemRow({
     unit_price: string;
     line_total: string;
     line_discount?: string | number | null;
+    line_extra?: string | number | null;
     line_vat?: string | number | null;
     is_free?: boolean;
     below_cost?: boolean;
@@ -4212,6 +4254,8 @@ function ChargeItemRow({
   onSaveVat?: (itemId: number, percent: string) => void;
   showLineDiscount?: boolean;
   onSaveDiscount?: (itemId: number, discount: string) => void;
+  showLineExtra?: boolean;
+  onSaveExtra?: (itemId: number, extra: string) => void;
   showFree?: boolean;
   savingFree?: boolean;
   onToggleFree?: (itemId: number, free: boolean) => void;
@@ -4341,12 +4385,13 @@ function ChargeItemRow({
               }`}
               aria-label={t("common.amount")}
             />
-            <span className={`hidden tabular-nums ${hideAmountsOnPrint ? "" : "print:inline"}`}>{money(item.unit_price)}</span>
+            <span className={`hidden tabular-nums ${hideAmountsOnPrint ? "" : "print:inline"}`}>{money(customerPrintRate(item))}</span>
             {hideAmountsOnPrint && <span className="hidden print:inline">—</span>}
           </>
         ) : (
           <>
-            <span className={`tabular-nums ${hideAmountsOnPrint ? "print:hidden" : ""}`}>{money(item.unit_price)}</span>
+            <span className={`tabular-nums no-print ${hideAmountsOnPrint ? "print:hidden" : ""}`}>{money(item.unit_price)}</span>
+            <span className={`hidden tabular-nums ${hideAmountsOnPrint ? "" : "print:inline"}`}>{money(customerPrintRate(item))}</span>
             {hideAmountsOnPrint && <span className="hidden print:inline">—</span>}
           </>
         )}
@@ -4420,6 +4465,35 @@ function ChargeItemRow({
               <span className={`tabular-nums ${hideAmountsOnPrint ? "print:hidden" : ""}`}>{money(item.line_discount || 0)}</span>
               {hideAmountsOnPrint && <span className="hidden print:inline">—</span>}
             </>
+          )}
+        </td>
+      )}
+      {showLineExtra && (
+        <td className="bill-col-extra no-print px-2 py-2 whitespace-nowrap text-right">
+          {fromCustomer || item.type === "discount" ? (
+            <span>—</span>
+          ) : !isLocked && onSaveExtra ? (
+            <input
+              key={`${item.id}-extra-${item.line_extra ?? 0}`}
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              defaultValue={Number(item.line_extra || 0)}
+              disabled={savingLaborHours === item.id}
+              onBlur={(event) => {
+                if (event.target.value !== String(Number(item.line_extra || 0))) {
+                  onSaveExtra(item.id, event.target.value);
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+              className="h-7 w-20 border border-[#c9c5b9] bg-white px-1.5 text-right text-[12px] tabular-nums"
+              aria-label={t("bill.line_extra")}
+            />
+          ) : (
+            <span className="tabular-nums">{money(item.line_extra || 0)}</span>
           )}
         </td>
       )}
