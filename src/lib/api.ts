@@ -127,6 +127,7 @@ export type FeatureKey =
   | "show_bill_technicians"
   | "line_discounts"
   | "line_vat"
+  | "line_extra"
   | "advance_payment"
   | "bill_signatures"
   | "bank_details";

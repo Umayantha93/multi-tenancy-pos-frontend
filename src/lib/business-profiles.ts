@@ -312,6 +312,7 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
       { key: "job_commissions", name: "Job commission", group: "Service Intake" },
       { key: "show_bill_technicians", name: "Technicians on the bill", group: "Service Intake" },
       { key: "comeback_repair", name: "Comeback repair", group: "Service Intake" },
+      { key: "line_extra", name: "Line extra", group: "Service Intake" },
       { key: "parts_inventory", name: "Cameras / stock", group: "Inventory" },
       { key: "suppliers", name: "Suppliers", group: "Inventory" },
       ...inventoryPlanExtras,
@@ -991,7 +992,7 @@ export function optionalFeaturesFor(type?: string | null): FeatureKey[] {
   if (type === "cctv") {
     return [
       "job_photos", "job_videos", "job_commissions", "show_bill_technicians", "comeback_repair",
-      "line_discounts", "line_vat", "job_bookings", "serial_inventory", "sold_inventory_report",
+      "line_discounts", "line_vat", "line_extra", "job_bookings", "serial_inventory", "sold_inventory_report",
       "purchase_orders", "part_fitment", "cash_up", "bill_whatsapp", "advance_payment", "bill_signatures", "bank_details",
     ];
   }
