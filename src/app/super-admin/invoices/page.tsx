@@ -46,7 +46,7 @@ function InvoicesPageInner() {
   const rangeInvalid = Boolean(dateFrom && dateTo && dateFrom > dateTo);
 
   useEffect(() => {
-    api<TenantPage>("/super-admin/tenants?per_page=100&status=")
+    api<TenantPage>("/super-admin/tenants?per_page=100&status=active")
       .then((page) => setTenants(page.data))
       .catch((caught) => setError(caught.message));
   }, []);

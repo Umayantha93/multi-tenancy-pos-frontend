@@ -69,7 +69,7 @@ export default function SuperAdminIncomePage() {
   }, []);
 
   return (
-    <PlatformShell title="Income" eyebrow="Monthly fees and one-time settlements">
+    <PlatformShell title="Income" eyebrow="Active tenant fees and one-time settlements">
       <div className="mb-5 flex flex-wrap items-end gap-3">
         <label className="text-xs font-bold uppercase">
           Year
@@ -112,7 +112,7 @@ export default function SuperAdminIncomePage() {
               <p className="text-xs font-bold uppercase text-[#6f746e]">Collected</p>
               <p className="mt-3 font-display text-3xl font-semibold">{money(data.collected)}</p>
               <p className="mt-2 text-xs text-[#6f746e]">
-                Monthly {money(data.fee_collected ?? 0)} · One-time {money(data.setup_collected ?? 0)}
+                Active tenants · Monthly {money(data.fee_collected ?? 0)} · One-time {money(data.setup_collected ?? 0)}
               </p>
             </Panel>
             <Panel className="p-5">
@@ -137,7 +137,7 @@ export default function SuperAdminIncomePage() {
             <Panel className="p-5">
               <p className="text-xs font-bold uppercase text-[#6f746e]">Paying shops</p>
               <p className="mt-3 font-display text-3xl font-semibold">{data.tenants.length}</p>
-              <p className="mt-2 text-xs text-[#6f746e]">With a recorded fee in this period</p>
+              <p className="mt-2 text-xs text-[#6f746e]">Active shops with a recorded fee in this period</p>
             </Panel>
           </div>
 

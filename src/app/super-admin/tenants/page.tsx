@@ -25,19 +25,23 @@ function money(value: number | string | null | undefined) {
 export default function TenantsPage() {
   const [page, setPage] = useState<Page | null>(null);
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState("active");
+  const [appliedStatus, setAppliedStatus] = useState("active");
   const [error, setError] = useState("");
   const [togglingId, setTogglingId] = useState<number | null>(null);
 
   function load(query = search, state = status) {
     setError("");
     api<Page>(`/super-admin/tenants?search=${encodeURIComponent(query)}&status=${state}`)
-      .then(setPage)
+      .then((result) => {
+        setAppliedStatus(state);
+        setPage(result);
+      })
       .catch((caught) => setError(caught.message));
   }
 
   useEffect(() => {
-    api<Page>("/super-admin/tenants?search=&status=")
+    api<Page>("/super-admin/tenants?search=&status=active")
       .then(setPage)
       .catch((caught) => setError(caught.message));
   }, []);
@@ -118,8 +122,8 @@ export default function TenantsPage() {
           <Panel>
             <div className="flex items-center justify-between border-b border-[#d7d3c8] px-5 py-4">
               <div>
-                <h2 className="font-display text-2xl font-semibold uppercase">{page.total} tenants</h2>
-                <p className="text-xs text-[#6f746e]">Shared-schema businesses and their enabled modules</p>
+                <h2 className="font-display text-2xl font-semibold uppercase">{page.total} {appliedStatus === "active" ? "active tenants" : "tenants"}</h2>
+                <p className="text-xs text-[#6f746e]">{appliedStatus === "active" ? "Active businesses and their enabled modules" : "Shared-schema businesses and their enabled modules"}</p>
               </div>
             </div>
             <div className="overflow-x-auto">
