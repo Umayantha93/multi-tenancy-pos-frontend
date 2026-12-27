@@ -25,7 +25,7 @@ import { useLocale, useT } from "@/lib/locale";
 import { formatStockQty, stockAllowsDecimal, stockUnitLabel } from "@/lib/stock-unit";
 import { billShareUrl, whatsappHref } from "@/lib/whatsapp";
 
-type Part = { id: number; name: string; price: string; pending_price?: string | null; pending_price_at_qty?: string | number | null; stock_qty: number; stock_unit?: string | null; sku?: string | null; barcode?: string | null; brand?: string; serialized?: boolean };
+type Part = { id: number; name: string; price: string; cost_price?: string | number | null; pending_price?: string | null; pending_price_at_qty?: string | number | null; stock_qty: number; stock_unit?: string | null; sku?: string | null; barcode?: string | null; brand?: string; serialized?: boolean };
 
 type CustomerMatch = {
   id: number;
@@ -54,7 +54,7 @@ function commissionSharePercent(
   return item.section === "service" ? rules.service_share_percent : rules.repair_share_percent;
 }
 type ComposerLabor = { key: string; laborItemId: string; name: string; hours: string; rate: number };
-type ComposerMaterial = { key: string; partId: number; name: string; qty: string; unitPrice: number; stock: number };
+type ComposerMaterial = { key: string; partId: number; name: string; qty: string; unitPrice: number; stock: number; cost: number; shopUse: boolean };
 type ServiceAddon = {
   id: number;
   name: string;
@@ -145,6 +145,8 @@ type Bill = {
     line_discount?: string | number | null;
     line_extra?: string | number | null;
     is_free?: boolean;
+    shop_use?: boolean;
+    purchase_unit_cost?: string | number | null;
     below_cost?: boolean;
     line_total: string;
     employee_id?: number | null;
@@ -222,10 +224,10 @@ function roundMoney(value: number) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
-function lineNetRefund(item: { type: string; is_free?: boolean; line_total: string }, items: Array<{ type: string; is_free?: boolean; line_total: string }>, bill: { is_free?: boolean; is_comeback?: boolean; vat_amount?: string | number | null; sscl_amount?: string | number | null }) {
-  if (item.is_free || bill.is_comeback || !REFUND_CHARGE_TYPES.includes(item.type)) return 0;
+function lineNetRefund(item: { type: string; is_free?: boolean; shop_use?: boolean; line_total: string }, items: Array<{ type: string; is_free?: boolean; shop_use?: boolean; line_total: string }>, bill: { is_free?: boolean; is_comeback?: boolean; vat_amount?: string | number | null; sscl_amount?: string | number | null }) {
+  if (item.is_free || item.shop_use || bill.is_comeback || !REFUND_CHARGE_TYPES.includes(item.type)) return 0;
   const charges = items
-    .filter((row) => REFUND_CHARGE_TYPES.includes(row.type) && !row.is_free)
+    .filter((row) => REFUND_CHARGE_TYPES.includes(row.type) && !row.is_free && !row.shop_use)
     .reduce((sum, row) => sum + Number(row.line_total), 0);
   if (charges <= 0) return 0;
   const discounts = items
@@ -366,6 +368,8 @@ export default function BillDetailPage() {
   const [savingWarranty, setSavingWarranty] = useState(false);
   const [savingJobWarranty, setSavingJobWarranty] = useState(false);
   const [savingFreeId, setSavingFreeId] = useState<number | null>(null);
+  const [savingShopUseId, setSavingShopUseId] = useState<number | null>(null);
+  const [standaloneShopUse, setStandaloneShopUse] = useState(false);
   const [savingComeback, setSavingComeback] = useState(false);
   const [printWithLogo, setPrintWithLogo] = useState(true);
   const [printThermal, setPrintThermal] = useState(false);
@@ -417,7 +421,7 @@ export default function BillDetailPage() {
   const isStore = usesStoreCounter(profile.type);
   const itemTypes = profile.billItemTypes.filter((option) => {
     if (option.value === "charge") return isStore && bill?.job_kind !== "repair";
-    if (isPaint && option.value === "part" && bill?.job_kind !== "parts_sale") return false;
+    if (isGaragePaintJob && option.value === "part") return false;
     if (isStore && option.value === "labor" && bill?.job_kind !== "repair") return false;
     if (isGarage && bill?.job_kind === "parts_sale") {
       return option.value === "part" || option.value === "labor" || option.value === "discount";
@@ -477,7 +481,8 @@ export default function BillDetailPage() {
     : 0;
   const isPanelComposer = isPaint && isLaborType && !isPaintPackage && bill?.job_kind !== "parts_sale";
   const composerLaborAmount = composerLabor.reduce((sum, row) => sum + Number(row.hours || 0) * row.rate, 0);
-  const composerMaterialAmount = composerMaterials.reduce((sum, row) => sum + Number(row.qty || 0) * row.unitPrice, 0);
+  const composerMaterialAmount = composerMaterials.reduce((sum, row) => sum + (row.shopUse ? 0 : Number(row.qty || 0) * row.unitPrice), 0);
+  const composerShopCost = composerMaterials.reduce((sum, row) => sum + (row.shopUse ? Number(row.qty || 0) * row.cost : 0), 0);
   const panelTotal = composerLaborAmount + composerMaterialAmount;
   const jobKindLabel =
     bill?.job_kind === "both"
@@ -502,7 +507,7 @@ export default function BillDetailPage() {
   const chargeGroups = useMemo(() => {
     const seen = new Set<string>();
     const rows: Array<
-      | { kind: "group"; groupId: string; name: string; total: number; items: typeof chargeItems }
+      | { kind: "group"; groupId: string; name: string; total: number; shopCost: number; items: typeof chargeItems }
       | { kind: "line"; item: (typeof chargeItems)[number] }
     > = [];
     for (const item of chargeItems) {
@@ -514,7 +519,8 @@ export default function BillDetailPage() {
           kind: "group",
           groupId: item.panel_group_id,
           name: item.panel_name || item.description,
-          total: members.reduce((sum, line) => sum + (line.is_free ? 0 : Number(line.line_total)), 0),
+          total: members.reduce((sum, line) => sum + (line.is_free || line.shop_use ? 0 : Number(line.line_total)), 0),
+          shopCost: members.reduce((sum, line) => sum + (line.shop_use ? Number(line.purchase_unit_cost || 0) * Number(line.quantity) : 0), 0),
           items: members,
         });
       } else {
@@ -537,7 +543,7 @@ export default function BillDetailPage() {
   const isRejected = bill?.status === "rejected";
   const isLocked = isClosed || isOweIn;
   const owePaneBillId = useRef<number | null>(null);
-  const chargeableLines = (bill?.items ?? []).filter((item) => !["discount", "advance", "customer_part"].includes(item.type));
+  const chargeableLines = (bill?.items ?? []).filter((item) => !["discount", "advance", "customer_part"].includes(item.type) && !item.shop_use);
   const allLinesFree = chargeableLines.some((item) => item.is_free) && chargeableLines.every((item) => item.is_free || Number(item.line_total) <= 0);
   const isPaid = Boolean(bill && Number(bill.balance_due) <= 0 && (Number(bill.amount_paid) > 0 || bill.is_free || bill.is_comeback || allLinesFree));
   const amountRefunded = Number(bill?.amount_refunded ?? 0);
@@ -657,6 +663,8 @@ export default function BillDetailPage() {
         qty: "",
         unitPrice: Number(part.price),
         stock: part.stock_qty,
+        cost: Number(part.cost_price || 0),
+        shopUse: true,
       }];
     });
     setMixQuery("");
@@ -1114,7 +1122,7 @@ export default function BillDetailPage() {
           setError(t("bill.err_stock_ml", { name: row.name, qty: row.stock }));
           return;
         }
-        materials.push({ part_id: String(row.partId), quantity: String(ml) });
+        materials.push({ part_id: String(row.partId), quantity: String(ml), shop_use: row.shopUse ? "1" : "0" });
       }
       if (labor.length === 0 && materials.length === 0) {
         setError(t("bill.err_panel_lines"));
@@ -1197,9 +1205,14 @@ export default function BillDetailPage() {
       payload.section = payload.type === "discount" ? "discount" : (combinedSection === "repair" ? "repair" : "service");
     }
 
+    if (isPaintShop && payload.type === "part" && bill?.job_kind !== "parts_sale") {
+      payload.shop_use = standaloneShopUse;
+    }
+
     try {
       const warranty = canWarranty && payload.type !== "discount" ? warrantyFromForm(formData) : null;
       await api(`/bills/${id}/items`, { method: "POST", body: JSON.stringify(warranty ? { ...payload, ...warranty } : payload) });
+      setStandaloneShopUse(false);
       resetItemForm(serviceWorkspace ? (serviceAddMode === "discount" ? "discount" : "part") : pickerTypes[0]?.value);
       load();
       void loadParts(partQuery);
@@ -1355,6 +1368,23 @@ export default function BillDetailPage() {
       setError(caught instanceof Error ? caught.message : t("bill.err_hours_update"));
     } finally {
       setSavingLaborHours(null);
+    }
+  }
+
+  async function toggleLineShopUse(itemId: number, next: boolean) {
+    if (!bill || isLocked) return;
+    setSavingShopUseId(itemId);
+    setError("");
+    try {
+      await api(`/bills/${id}/items/${itemId}`, {
+        method: "PUT",
+        body: JSON.stringify({ shop_use: next }),
+      });
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t("bill.shop_use_failed"));
+    } finally {
+      setSavingShopUseId(null);
     }
   }
 
@@ -2717,7 +2747,7 @@ export default function BillDetailPage() {
                 <tbody>
                   {isCombinedJob && (["service", "repair"] as const).map((section) => {
                     const lines = chargeItems.filter((item) => lineSection(item, bill.job_kind) === section);
-                    const subtotal = lines.reduce((sum, item) => sum + (item.is_free ? 0 : Number(item.line_total)), 0);
+                    const subtotal = lines.reduce((sum, item) => sum + (item.is_free || item.shop_use ? 0 : Number(item.line_total)), 0);
                     return (
                       <Fragment key={section}>
                         <tr className="border-t border-[#d7d3c8] bg-[#f7f5ef]">
@@ -2753,6 +2783,9 @@ export default function BillDetailPage() {
                             showFree={canFreeService}
                             savingFree={savingFreeId === item.id}
                             onToggleFree={toggleLineFree}
+                            showShopUse={isPaintShop && bill?.job_kind !== "parts_sale"}
+                            savingShopUse={savingShopUseId === item.id}
+                            onToggleShopUse={toggleLineShopUse}
                           />
                         ))}
                       </Fragment>
@@ -2775,6 +2808,11 @@ export default function BillDetailPage() {
                                 <ChevronDown size={14} className={`transition ${open ? "" : "-rotate-90"}`} />
                               </button>
                               <span className="font-semibold">{row.name}</span>
+                              {row.shopCost > 0 && (
+                                <p className="no-print mt-0.5 text-[10px] font-semibold uppercase text-[#6f746e]">
+                                  {t("bill.shop_material_cost")}: {money(row.shopCost)}
+                                </p>
+                              )}
                             </td>
                             <td className="bill-col-type px-2 py-2 whitespace-nowrap text-[#6f746e]">{t("bill.panel")}</td>
                             <td className="bill-col-qty px-2 py-2 whitespace-nowrap text-right tabular-nums">—</td>
@@ -2824,6 +2862,9 @@ export default function BillDetailPage() {
                               showFree={canFreeService}
                               savingFree={savingFreeId === item.id}
                               onToggleFree={toggleLineFree}
+                              showShopUse={isPaintShop && bill?.job_kind !== "parts_sale"}
+                              savingShopUse={savingShopUseId === item.id}
+                              onToggleShopUse={toggleLineShopUse}
                             />
                           ))}
                         </Fragment>
@@ -2842,6 +2883,7 @@ export default function BillDetailPage() {
                         laborAsQty={isGarageInstant}
                         canWarranty={canWarranty}
                         onEditWarranty={setWarrantyItem}
+                        hideOnPrint={Boolean(row.item.shop_use)}
                         hideAmountsOnPrint={hidePrintMoney}
                         technicians={lineTechnicians}
                         onAssignTechnician={canAssignLine && !isLocked ? assignTechnician : undefined}
@@ -2856,6 +2898,9 @@ export default function BillDetailPage() {
                         showFree={canFreeService}
                         savingFree={savingFreeId === row.item.id}
                         onToggleFree={toggleLineFree}
+                        showShopUse={isPaintShop && bill?.job_kind !== "parts_sale"}
+                        savingShopUse={savingShopUseId === row.item.id}
+                        onToggleShopUse={toggleLineShopUse}
                       />
                     );
                   })}
@@ -3446,7 +3491,9 @@ export default function BillDetailPage() {
                         >
                           {isGarageInstant && option.value === "labor"
                             ? t("bill.custom_item")
-                            : t(`terms.${option.label}`)}
+                            : isPaintShop && option.value === "part" && bill?.job_kind !== "parts_sale"
+                              ? t("terms.Inventory")
+                              : t(`terms.${option.label}`)}
                         </button>
                       );
                     })}
@@ -3571,6 +3618,17 @@ export default function BillDetailPage() {
                             {t("common.selected", { name: selectedPart.name })}
                             {selectedPart.barcode ? ` · ${selectedPart.barcode}` : ""}
                           </p>
+                        )}
+                        {isPaintShop && bill?.job_kind !== "parts_sale" && !customerPart && (
+                          <label className="flex items-center gap-2 text-xs font-bold uppercase text-[#6f746e]" title={t("bill.shop_use_title")}>
+                            <input
+                              type="checkbox"
+                              checked={standaloneShopUse}
+                              onChange={(event) => setStandaloneShopUse(event.target.checked)}
+                              className="size-3.5 accent-[#167c73]"
+                            />
+                            {t("bill.shop_use")}
+                          </label>
                         )}
                       </div>
                     ) : outsidePart ? (
@@ -3718,9 +3776,18 @@ export default function BillDetailPage() {
                               />
                             </label>
                             <p className="pb-2 text-right text-sm font-semibold tabular-nums">
-                              {money(Number(row.qty || 0) * row.unitPrice)}
+                              {row.shopUse ? money(Number(row.qty || 0) * row.cost) : money(Number(row.qty || 0) * row.unitPrice)}
                             </p>
                           </div>
+                          <label className="mt-2 flex items-center gap-2 text-[10px] font-bold uppercase text-[#6f746e]">
+                            <input
+                              type="checkbox"
+                              checked={row.shopUse}
+                              onChange={(event) => setComposerMaterials((current) => current.map((entry) => entry.key === row.key ? { ...entry, shopUse: event.target.checked } : entry))}
+                              className="size-3 accent-[#167c73]"
+                            />
+                            {row.shopUse ? t("bill.shop_use") : t("bill.charge_customer")}
+                          </label>
                           <p className="mt-1 text-[10px] text-[#6f746e]">{t("bill.ml_in_stock", { qty: row.stock, price: money(row.unitPrice) })}</p>
                         </div>
                       ))}
@@ -3759,8 +3826,14 @@ export default function BillDetailPage() {
                         <span>{t("bill.materials")}</span>
                         <span className="tabular-nums">{money(composerMaterialAmount)}</span>
                       </div>
+                      {composerShopCost > 0 && (
+                        <div className="flex justify-between text-[#6f746e]">
+                          <span>{t("bill.shop_material_cost")}</span>
+                          <span className="tabular-nums">{money(composerShopCost)}</span>
+                        </div>
+                      )}
                       <div className="mt-1 flex justify-between font-semibold text-[#167c73]">
-                        <span>{t("bill.panel_total")}</span>
+                        <span>{t("bill.customer_total")}</span>
                         <span className="tabular-nums">{money(panelTotal)}</span>
                       </div>
                     </div>
@@ -4210,6 +4283,9 @@ function ChargeItemRow({
   showFree = false,
   savingFree = false,
   onToggleFree,
+  showShopUse = false,
+  savingShopUse = false,
+  onToggleShopUse,
   laborAsQty = false,
   canWarranty = false,
   onEditWarranty,
@@ -4230,6 +4306,8 @@ function ChargeItemRow({
     line_extra?: string | number | null;
     line_vat?: string | number | null;
     is_free?: boolean;
+    shop_use?: boolean;
+    purchase_unit_cost?: string | number | null;
     below_cost?: boolean;
     employee_id?: number | null;
     technician_name?: string | null;
@@ -4259,6 +4337,9 @@ function ChargeItemRow({
   showFree?: boolean;
   savingFree?: boolean;
   onToggleFree?: (itemId: number, free: boolean) => void;
+  showShopUse?: boolean;
+  savingShopUse?: boolean;
+  onToggleShopUse?: (itemId: number, shopUse: boolean) => void;
   laborAsQty?: boolean;
   canWarranty?: boolean;
   onEditWarranty?: (item: {
@@ -4283,14 +4364,29 @@ function ChargeItemRow({
   const fromCustomer = item.type === "customer_part";
   const isLaborLine = item.type === "labor" && !laborAsQty;
   const isPartLine = item.type === "part" || fromCustomer;
+  const shopUse = Boolean(item.shop_use);
+  const shopCost = Number(item.purchase_unit_cost || 0) * Number(item.quantity || 0);
   const showQty = isPartLine || item.type === "service_addon" || (item.type === "labor" && laborAsQty) || Number(item.quantity) > 1;
   const priceEditable = Boolean(onSavePrice) && !isLocked && !nested && item.type === "service_addon";
   const hidden = nested && !visible;
   const linePct = Number(item.discount_percent ?? 0);
 
   return (
-    <tr className={`border-t border-[#e2ded4] align-top ${hideOnPrint ? "no-print" : ""} ${hidden ? "hidden" : ""} ${item.below_cost ? "bg-[#b84837]/15 print:bg-transparent" : ""}`}>
+    <tr className={`border-t border-[#e2ded4] align-top ${hideOnPrint || shopUse ? "no-print" : ""} ${hidden ? "hidden" : ""} ${item.below_cost ? "bg-[#b84837]/15 print:bg-transparent" : ""}`}>
       <td className={`bill-col-desc px-3 py-2 break-words ${nested ? "pl-7" : ""}`}>
+        {showShopUse && item.type === "part" && (
+          <label className={`no-print mb-1 flex items-center gap-1 text-[10px] font-bold uppercase ${shopUse ? "text-[#167c73]" : "text-[#6f746e]"} ${isLocked || savingShopUse ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`} title={t("bill.shop_use_title")}>
+            <input
+              type="checkbox"
+              checked={shopUse}
+              disabled={isLocked || savingShopUse || !onToggleShopUse}
+              onChange={(event) => onToggleShopUse?.(item.id, event.target.checked)}
+              className="size-3 accent-[#167c73]"
+              aria-label={t("bill.shop_use")}
+            />
+            {t("bill.shop_use")}
+          </label>
+        )}
         <BillItemDescription item={item} />
         {showTechnicianName && item.technician_name && ["labor", "service_addon", "service", "charge"].includes(item.type) && (
           <p className="mt-0.5 text-[10px] font-semibold uppercase text-[#20221f]">{item.technician_name}</p>
@@ -4517,7 +4613,9 @@ function ChargeItemRow({
                 {t("bill.line_free")}
               </label>
             )}
-            {item.is_free ? (
+            {shopUse ? (
+              <span className="text-[11px] font-bold uppercase text-[#167c73]">{t("bill.shop_use_cost", { amount: money(shopCost) })}</span>
+            ) : item.is_free ? (
               <span className="text-[11px] font-bold uppercase text-[#167c73]">{t("bill.free")}</span>
             ) : (
               <>
