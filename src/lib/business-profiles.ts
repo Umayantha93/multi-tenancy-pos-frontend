@@ -634,25 +634,27 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
     ],
     defaultFeatures: [
       "delivery_orders", "delivery_lorries", "delivery_rates", "customers", "billing", "bill_sms",
-      "employees_management", "attendance", "payroll", "balance_sheet", "reports",
+      "employees_management", "balance_sheet", "reports",
     ],
     moduleCatalog: [
       { key: "delivery_orders", name: "Orders", group: "Dispatch" },
       { key: "delivery_lorries", name: "Lorries", group: "Dispatch" },
       { key: "delivery_rates", name: "Rate card", group: "Dispatch" },
-      ...sharedPeopleFinance.map((item) => item.key === "billing" ? { ...item, name: "Payments" } : item),
+      ...sharedPeopleFinance
+        .filter((item) => item.key !== "attendance" && item.key !== "payroll")
+        .map((item) => item.key === "billing" ? { ...item, name: "Payments" } : item.key === "employees_management" ? { ...item, name: "Crew" } : item),
     ],
     navigation: [
       { href: "/delivery", label: "Today", icon: Gauge, feature: "delivery_orders" },
       { href: "/delivery/orders", label: "Orders", icon: ClipboardList, feature: "delivery_orders" },
       { href: "/delivery/lorries", label: "Lorries", icon: Truck, feature: "delivery_lorries" },
       { href: "/delivery/crew", label: "Crew", icon: Users, feature: "employees_management" },
-      { href: "/delivery/pay", label: "Driver pay", icon: Wallet, feature: "delivery_orders" },
+      { href: "/delivery/pay", label: "Salaries", icon: Wallet, feature: "delivery_orders" },
       { href: "/customers", label: "Companies", icon: Contact, feature: "customers" },
       { href: "/delivery/rates", label: "Rate card", icon: Target, feature: "delivery_rates" },
       { href: "/bills", label: "Payments", icon: ReceiptText, feature: "billing" },
       billProfitsNav,
-      ...sharedNavTail.filter((item) => item.href !== "/my-jobs" && item.href !== "/customers"),
+      ...sharedNavTail.filter((item) => !["/my-jobs", "/customers", "/employees", "/shifts", "/leave", "/attendance", "/payroll"].includes(item.href)),
     ],
     billItemTypes: [
       { value: "freight", label: "Freight", kind: "charge" },
