@@ -8,7 +8,7 @@ import { ErrorMessage, ListPager, PageState, Panel, inputClass } from "@/compone
 import { api, money } from "@/lib/api";
 import { DeliveryOrder, STATUS_LABEL, statusClass } from "@/lib/delivery";
 
-const STATUSES = ["draft", "accepted", "ongoing", "completed", "settled", "cancelled"] as const;
+const STATUSES = ["pending", "accepted", "ongoing", "completed", "settled", "cancelled"] as const;
 
 type OrdersPage = {
   data: DeliveryOrder[];
@@ -94,21 +94,15 @@ export default function DeliveryOrdersPage() {
         )}
       </div>
 
-      <div className="mb-4">
-        <p className="mb-1 text-[10px] font-bold uppercase text-[#6f746e]">Shortlist</p>
-        <div className="flex flex-wrap gap-1.5">
-          <ShortlistChip active={status === ""} label="All" count={allCount} onClick={() => setStatus("")} />
+      <label className="mb-4 block max-w-xs">
+        <span className="mb-1 block text-[10px] font-bold uppercase text-[#6f746e]">Shortlist</span>
+        <select value={status} onChange={(event) => setStatus(event.target.value)} className={inputClass}>
+          <option value="">All ({allCount})</option>
           {STATUSES.map((value) => (
-            <ShortlistChip
-              key={value}
-              active={status === value}
-              label={STATUS_LABEL[value]}
-              count={Number(counts[value] ?? 0)}
-              onClick={() => setStatus(value)}
-            />
+            <option key={value} value={value}>{STATUS_LABEL[value]} ({Number(counts[value] ?? 0)})</option>
           ))}
-        </div>
-      </div>
+        </select>
+      </label>
 
       {error && <ErrorMessage message={error} />}
       {!orders && loading ? <PageState message="Loading orders..." /> : orders && (
@@ -169,18 +163,5 @@ export default function DeliveryOrdersPage() {
         </Panel>
       )}
     </AppShell>
-  );
-}
-
-function ShortlistChip({ active, label, count, onClick }: { active: boolean; label: string; count: number; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`inline-flex h-7 items-center gap-1.5 border px-2 text-[10px] font-bold uppercase ${active ? "border-[#20221f] bg-[#20221f] text-white" : "border-[#d7d3c8] bg-white text-[#6f746e]"}`}
-    >
-      {label}
-      <span className={active ? "text-[#f5c842]" : "text-[#20221f]"}>{count}</span>
-    </button>
   );
 }

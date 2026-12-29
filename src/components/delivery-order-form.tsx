@@ -6,7 +6,7 @@ import { DeliveryOrder, Lorry, RateBand, moneyNumber, BODY_LABEL, trunkLabel } f
 import { api, money } from "@/lib/api";
 import { useLocale } from "@/lib/locale";
 
-type CrewDraft = { employee_id: string; role: "driver" | "helper"; charge: string };
+type CrewDraft = { employee_id: string; role: "driver" | "helper"; charge: string; charge_per_km: string };
 type AssignmentDraft = {
   lorry_id: string;
   cargo_note: string;
@@ -31,7 +31,7 @@ type Company = { id: number; name: string; phone?: string | null; address?: stri
 
 const inputClass = "h-9 w-full border border-[#c9c5b9] bg-white px-2.5 text-xs outline-none focus:border-[#167c73]";
 
-const emptyCrew = (role: "driver" | "helper"): CrewDraft => ({ employee_id: "", role, charge: "" });
+const emptyCrew = (role: "driver" | "helper"): CrewDraft => ({ employee_id: "", role, charge: "", charge_per_km: "" });
 
 function emptyAssignment(): AssignmentDraft {
   return {
@@ -161,7 +161,7 @@ export function draftFromOrder(order: DeliveryOrder): OrderDraft {
         toll: row.toll ? String(row.toll) : "",
         other_cost: row.other_cost ? String(row.other_cost) : "",
         crew: row.crew.length
-          ? row.crew.map((member) => ({ employee_id: String(member.employee_id), role: member.role, charge: member.charge ? String(member.charge) : "" }))
+          ? row.crew.map((member) => ({ employee_id: String(member.employee_id), role: member.role, charge: member.charge ? String(member.charge) : "", charge_per_km: member.charge_per_km ? String(member.charge_per_km) : "" }))
           : [emptyCrew("driver")],
       }))
       : [blank],
@@ -221,6 +221,7 @@ export function payloadFromDraft(draft: OrderDraft, status: string) {
             employee_id: Number(member.employee_id),
             role: member.role,
             charge: moneyNumber(member.charge),
+            charge_per_km: member.role === "driver" ? moneyNumber(member.charge_per_km) : 0,
           })),
       })),
   };
@@ -235,7 +236,8 @@ export function DeliveryOrderForm({
   error,
   showConfirm,
   orderId,
-  createOnly: _createOnly = false,
+  createOnly = false,
+  phase = "assign",
   onSave,
 }: {
   bands: RateBand[];
@@ -247,7 +249,8 @@ export function DeliveryOrderForm({
   showConfirm: boolean;
   orderId?: number;
   createOnly?: boolean;
-  onSave: (draft: OrderDraft, status: "draft" | "keep") => void;
+  phase?: "create" | "assign" | "complete";
+  onSave: (draft: OrderDraft, status: "pending" | "keep") => void;
 }) {
   const [draft, setDraft] = useState<OrderDraft>(initial ?? emptyDraft());
   const [yard, setYard] = useState<Lorry[]>(lorries);
@@ -347,7 +350,7 @@ export function DeliveryOrderForm({
     });
   }
 
-  function submit(event: FormEvent, status: "draft" | "keep") {
+  function submit(event: FormEvent, status: "pending" | "keep") {
     event.preventDefault();
     if (!draft.customer_name.trim() || !draft.customer_phone.trim()) {
       setCompanyError(bi("Choose a company, or add one with a name and phone.", "සමාගමක් තෝරන්න, නැතහොත් නමක් සහ දුරකථනයක් සමඟ එක් කරන්න."));
@@ -357,10 +360,12 @@ export function DeliveryOrderForm({
     onSave(draft, status);
   }
 
-  const hasLorry = draft.assignments.some((row) => row.lorry_id);
+  const hasDriver = draft.assignments.some((row) => row.crew.some((member) => member.role === "driver" && member.employee_id));
+  const tripOnly = createOnly || phase === "create";
+  const showTripClose = phase === "complete";
 
   return (
-    <form className="grid w-full items-start gap-4 xl:grid-cols-2" onSubmit={(event) => submit(event, showConfirm ? "draft" : "keep")}>
+    <form className={`grid w-full items-start gap-4 ${tripOnly ? "" : "xl:grid-cols-2"}`} onSubmit={(event) => submit(event, showConfirm ? "pending" : "keep")}>
       <Panel className="space-y-5 p-6 sm:p-8">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-64 flex-1">
@@ -409,11 +414,13 @@ export function DeliveryOrderForm({
         </div>
       </Panel>
 
-      <Panel className="space-y-4 p-6 sm:p-8">
+      {!tripOnly && <Panel className="space-y-4 p-6 sm:p-8">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-xl font-semibold uppercase">{bi("Lorries on this order", "මෙම ඇණවුමේ ලොරි")}</h2>
-            <p className="mt-1 text-sm text-[#6f746e]">{bi("Choose a lorry and this order is accepted. Leave it empty and it stays a draft.", "ලොරියක් තෝරන විට ඇණවුම පිළිගනී. හිස්ව තැබුවොත් කටු සටහනක් ලෙස පවතී.")}</p>
+            <h2 className="font-display text-xl font-semibold uppercase">{showTripClose ? bi("Close this trip", "මෙම ගමන අවසන් කරන්න") : bi("Lorries on this order", "මෙම ඇණවුමේ ලොරි")}</h2>
+            <p className="mt-1 text-sm text-[#6f746e]">{showTripClose
+              ? bi("Add the kilometres, driver charge per km, helper charge, advance, and hours after the delivery is complete.", "බෙදාහැරීම අවසන් වූ පසු කිලෝමීටර්, කිලෝමීටරයකට රියදුරු ගාස්තුව, සහායක ගාස්තුව, අත්තිකාරම් සහ පැය එක් කරන්න.")
+              : bi("Assign a lorry and driver. The order stays pending until a driver is saved, then it is accepted.", "ලොරියක් සහ රියදුරෙකු පවරන්න. රියදුරෙකු සුරකින තුරු ඇණවුම පොරොත්තුවේ පවතී. ඉන්පසු එය පිළිගනී.")}</p>
           </div>
           <button
             type="button"
@@ -452,7 +459,7 @@ export function DeliveryOrderForm({
               </div>
               <div className="mt-3 space-y-2">
                 {row.crew.map((member, crewIndex) => (
-                  <div key={crewIndex} className="grid gap-2 sm:grid-cols-[90px_1fr_120px_auto]">
+                  <div key={crewIndex} className={`grid gap-2 ${showTripClose ? "sm:grid-cols-[90px_1fr_140px_auto]" : "sm:grid-cols-[90px_1fr_auto]"}`}>
                     <p className="self-center text-[10px] font-bold uppercase text-[#6f746e]">{member.role === "driver" ? bi("Driver", "රියදුරු") : bi("Helper", "සහායක")}</p>
                     <select
                       value={member.employee_id}
@@ -462,22 +469,25 @@ export function DeliveryOrderForm({
                       <option value="">{member.role === "driver" ? bi("Choose a driver", "රියදුරෙකු තෝරන්න") : bi("Choose a helper", "සහායකයෙකු තෝරන්න")}</option>
                       {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
                     </select>
-                    <input value={member.charge} onChange={(event) => updateAssignment(index, { crew: row.crew.map((line, i) => i === crewIndex ? { ...line, charge: event.target.value } : line) })} placeholder={bi("Charge", "ගාස්තුව")} className={inputClass} />
+                    {showTripClose && member.role === "driver" && (
+                      <input value={member.charge_per_km} onChange={(event) => updateAssignment(index, { crew: row.crew.map((line, i) => i === crewIndex ? { ...line, charge_per_km: event.target.value } : line) })} placeholder={bi("Charge per km", "කි.මී. ගාස්තුව")} className={inputClass} />
+                    )}
+                    {showTripClose && member.role === "helper" && (
+                      <input value={member.charge} onChange={(event) => updateAssignment(index, { crew: row.crew.map((line, i) => i === crewIndex ? { ...line, charge: event.target.value } : line) })} placeholder={bi("Helper charge", "සහායක ගාස්තුව")} className={inputClass} />
+                    )}
                     {member.role === "helper" && (
                       <button type="button" className="text-xs font-bold text-[#b84837]" onClick={() => updateAssignment(index, { crew: row.crew.filter((_, i) => i !== crewIndex) })}>{bi("Remove", "ඉවත් කරන්න")}</button>
                     )}
                   </div>
                 ))}
-                <button type="button" className="text-xs font-bold text-[#167c73]" onClick={() => updateAssignment(index, { crew: [...row.crew, emptyCrew("helper")] })}>+ {bi("Add helper and a charge", "සහායකයෙකු සහ ගාස්තුවක් එක් කරන්න")}</button>
+                {showTripClose && row.crew.some((member) => member.role === "driver" && moneyNumber(member.charge_per_km) > 0) && (
+                  <p className="text-xs text-[#6f746e]">
+                    {bi("Driver trip charge", "රියදුරු ගමන් ගාස්තුව")} {moneyNumber(row.actual_km)} km × Rs {moneyNumber(row.crew.find((member) => member.role === "driver")?.charge_per_km)} = {money(moneyNumber(row.actual_km) * moneyNumber(row.crew.find((member) => member.role === "driver")?.charge_per_km))}
+                  </p>
+                )}
+                <button type="button" className="text-xs font-bold text-[#167c73]" onClick={() => updateAssignment(index, { crew: [...row.crew, emptyCrew("helper")] })}>+ {bi("Add helper", "සහායකයෙකු එක් කරන්න")}</button>
               </div>
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                <Field label={bi("Kilometres travelled", "ගමන් කළ කිලෝමීටර්")}>
-                  <input value={row.actual_km} onChange={(event) => updateAssignment(index, { actual_km: event.target.value })} className={inputClass} />
-                </Field>
-                <p className="self-end text-xs text-[#6f746e]">
-                  {bi("Lorry rate", "ලොරි ගාස්තුව")} Rs {moneyNumber(lorry?.rate_per_km)} / km
-                  {moneyNumber(row.actual_km) > 0 ? ` · ${money(moneyNumber(row.actual_km) * moneyNumber(lorry?.rate_per_km))}` : ""}
-                </p>
                 <Field label={bi("Batta allowance", "බත්ත දීමනාව")}>
                   <input value={row.batta} onChange={(event) => updateAssignment(index, { batta: event.target.value })} className={inputClass} />
                 </Field>
@@ -485,24 +495,35 @@ export function DeliveryOrderForm({
                   <input type="checkbox" checked={row.company_pays_batta} onChange={(event) => updateAssignment(index, { company_pays_batta: event.target.checked })} />
                   {bi("Company pays batta", "සමාගම බත්ත ගෙවයි")}
                 </label>
-                <Field label={bi("Advance", "අත්තිකාරම්")}>
-                  <input value={row.advance} onChange={(event) => updateAssignment(index, { advance: event.target.value })} className={inputClass} />
-                </Field>
                 <Field label={bi("Fuel cost", "ඉන්ධන වියදම")}>
                   <input value={row.fuel_amount} onChange={(event) => updateAssignment(index, { fuel_amount: event.target.value })} className={inputClass} />
                 </Field>
-                <label className="flex items-end gap-2 pb-2 text-xs sm:col-span-2">
+                <label className="flex items-end gap-2 pb-2 text-xs">
                   <input type="checkbox" checked={row.company_pays_fuel} onChange={(event) => updateAssignment(index, { company_pays_fuel: event.target.checked })} />
                   {bi("Company pays fuel", "සමාගම ඉන්ධන ගෙවයි")}
                 </label>
-                <Field label={bi("Hours worked", "වැඩ කළ පැය")}>
-                  <input value={row.hours_worked} onChange={(event) => updateAssignment(index, { hours_worked: event.target.value })} className={inputClass} />
-                </Field>
-                <Field label={bi("OT per hour", "පැයක අතිකාල ගාස්තුව")}>
-                  <input value={row.ot_hourly_rate} onChange={(event) => updateAssignment(index, { ot_hourly_rate: event.target.value })} className={inputClass} />
-                </Field>
+                {showTripClose && (
+                  <>
+                    <Field label={bi("Kilometres travelled", "ගමන් කළ කිලෝමීටර්")}>
+                      <input value={row.actual_km} onChange={(event) => updateAssignment(index, { actual_km: event.target.value })} className={inputClass} />
+                    </Field>
+                    <p className="self-end text-xs text-[#6f746e]">
+                      {bi("Lorry rate", "ලොරි ගාස්තුව")} Rs {moneyNumber(lorry?.rate_per_km)} / km
+                      {moneyNumber(row.actual_km) > 0 ? ` · ${money(moneyNumber(row.actual_km) * moneyNumber(lorry?.rate_per_km))}` : ""}
+                    </p>
+                    <Field label={bi("Advance", "අත්තිකාරම්")}>
+                      <input value={row.advance} onChange={(event) => updateAssignment(index, { advance: event.target.value })} className={inputClass} />
+                    </Field>
+                    <Field label={bi("Hours worked", "වැඩ කළ පැය")}>
+                      <input value={row.hours_worked} onChange={(event) => updateAssignment(index, { hours_worked: event.target.value })} className={inputClass} />
+                    </Field>
+                    <Field label={bi("OT per hour", "පැයක අතිකාල ගාස්තුව")}>
+                      <input value={row.ot_hourly_rate} onChange={(event) => updateAssignment(index, { ot_hourly_rate: event.target.value })} className={inputClass} />
+                    </Field>
+                  </>
+                )}
               </div>
-              {moneyNumber(row.hours_worked) > 9 && (
+              {showTripClose && moneyNumber(row.hours_worked) > 9 && (
                 <p className="mt-2 text-xs text-[#6f746e]">
                   {bi(
                     `OT ${Math.round((moneyNumber(row.hours_worked) - 9) * 100) / 100} h × Rs ${moneyNumber(row.ot_hourly_rate)} = ${money((moneyNumber(row.hours_worked) - 9) * moneyNumber(row.ot_hourly_rate))}`,
@@ -510,16 +531,16 @@ export function DeliveryOrderForm({
                   )}
                 </p>
               )}
-              <p className="mt-2 text-xs text-[#6f746e]">{bi("Checked means the company pays it and it is added to the bill. Unchecked batta is deducted from the driver's salary. Unchecked fuel stays an expense.", "සලකුණු කළ විට සමාගම ගෙවන අතර බිලට එකතු වේ. සලකුණු නොකළ බත්ත රියදුරු වැටුපෙන් අඩු වේ. සලකුණු නොකළ ඉන්ධන වියදමක් ලෙස පවතී.")}</p>
+              <p className="mt-2 text-xs text-[#6f746e]">{bi("Checked means the company pays it and it is added to the bill. Unchecked batta is deducted from the driver's month-end salary. Unchecked fuel stays an expense.", "සලකුණු කළ විට සමාගම ගෙවන අතර බිලට එකතු වේ. සලකුණු නොකළ බත්ත මාස අවසාන රියදුරු වැටුපෙන් අඩු වේ. සලකුණු නොකළ ඉන්ධන වියදමක් ලෙස පවතී.")}</p>
             </div>
           );
         })}
-      </Panel>
+      </Panel>}
 
       {error && <ErrorMessage message={error} />}
-      <div className="flex flex-wrap gap-2 xl:col-span-2">
+      <div className={`flex flex-wrap gap-2 ${tripOnly ? "" : "xl:col-span-2"}`}>
         <button disabled={saving} className="inline-flex h-9 items-center bg-[#20221f] px-4 text-xs font-semibold text-white disabled:opacity-50" type="submit">
-          {saving ? bi("Saving...", "සුරකිමින්...") : hasLorry || !showConfirm ? bi("Save order", "ඇණවුම සුරකින්න") : bi("Save draft", "කටු සටහන සුරකින්න")}
+          {saving ? bi("Saving...", "සුරකිමින්...") : tripOnly ? bi("Save pending order", "පොරොත්තු ඇණවුම සුරකින්න") : hasDriver ? bi("Save order", "ඇණවුම සුරකින්න") : bi("Save assignment", "පැවරීම සුරකින්න")}
         </button>
       </div>
     </form>
