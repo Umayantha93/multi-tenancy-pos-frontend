@@ -28,6 +28,7 @@ export type CrewMember = {
   employee_id: number;
   role: "driver" | "helper";
   charge: number;
+  charge_per_km?: number;
   employee?: { id: number; name: string; position?: string | null } | null;
 };
 
@@ -89,7 +90,7 @@ export type DeliveryOrder = {
   balance_due: number;
   ask_ongoing?: boolean;
   customer?: { id: number; name: string; phone?: string | null; address?: string | null } | null;
-  bill?: { id: number; bill_number: string; status: string; amount_paid: string | number; balance_due: string | number } | null;
+  bill?: { id: number; bill_number: string; status: string; amount_paid: string | number; balance_due: string | number; owe_in_due_date?: string | null } | null;
   stops: Array<{ id?: number; name: string; address?: string | null }>;
   cargo: Array<{ id?: number; description: string; pieces: number; weight_ton: number }>;
   assignments: Assignment[];
@@ -114,7 +115,8 @@ export function trunkLabel(value?: string | null) {
 }
 
 export const STATUS_LABEL: Record<string, string> = {
-  draft: "Draft",
+  pending: "Pending",
+  draft: "Pending",
   accepted: "Accepted",
   ongoing: "Ongoing",
   completed: "Completed",
@@ -123,6 +125,7 @@ export const STATUS_LABEL: Record<string, string> = {
 };
 
 export function statusClass(status: string) {
+  if (status === "pending" || status === "draft") return "bg-[#c2581c] text-white";
   if (status === "accepted") return "bg-[#4c51bf] text-white";
   if (status === "ongoing") return "bg-[#1b365d] text-white";
   if (status === "completed") return "bg-[#167c73] text-white";

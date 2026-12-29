@@ -129,6 +129,13 @@ export function AppShell({ children, title, eyebrow, action }: { children: React
 
   useEffect(() => {
     if (!user) return;
+    if (user.tenant?.business_type === "delivery") {
+      const blocked = ["/employees", "/shifts", "/leave", "/attendance", "/payroll"];
+      if (blocked.some((href) => pathname === href || pathname.startsWith(`${href}/`))) {
+        router.replace(pathname.startsWith("/employees") ? "/delivery/crew" : "/delivery/pay");
+        return;
+      }
+    }
     const required = navigation.find((item) => {
       if (!pathMatches(pathname, item.href)) return false;
       if (item.owner && user.role !== "business_owner") return false;

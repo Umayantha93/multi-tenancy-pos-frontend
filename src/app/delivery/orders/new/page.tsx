@@ -21,7 +21,7 @@ export default function NewDeliveryOrderPage() {
     try {
       const order = await api<{ id: number }>("/delivery/orders", {
         method: "POST",
-        body: JSON.stringify(payloadFromDraft(draft, "draft")),
+        body: JSON.stringify(payloadFromDraft(draft, "pending")),
       });
       router.push(`/delivery/orders/${order.id}`);
     } catch (caught) {

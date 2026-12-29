@@ -2,18 +2,16 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { DeliveryCompleteModal } from "@/components/delivery-complete-modal";
 import { DeliveryOrderForm, draftFromOrder, payloadFromDraft, type OrderDraft } from "@/components/delivery-order-form";
-import { ErrorMessage, PageState, Panel, buttonClass, inputClass } from "@/components/ui";
+import { ErrorMessage, PageState, Panel, buttonClass } from "@/components/ui";
 import { api, money } from "@/lib/api";
 import { DeliveryOrder, Lorry, RateBand, STATUS_LABEL, statusClass } from "@/lib/delivery";
 
-const NEXT: Record<string, Array<{ status: string; label: string }>> = {
-  ongoing: [{ status: "completed", label: "Completed" }],
-};
 
-const CAN_CANCEL = new Set(["draft", "accepted"]);
+const CAN_CANCEL = new Set(["pending", "draft", "accepted"]);
 
 export default function DeliveryOrderPage() {
   const params = useParams<{ id: string }>();
@@ -25,8 +23,7 @@ export default function DeliveryOrderPage() {
   const [lorries, setLorries] = useState<Lorry[]>([]);
   const [crew, setCrew] = useState<Array<{ id: number; name: string }>>([]);
   const [receiver, setReceiver] = useState("");
-  const [payAmount, setPayAmount] = useState("");
-  const [payMethod, setPayMethod] = useState("cash");
+  const [completing, setCompleting] = useState(false);
 
   async function load() {
     const next = await api<DeliveryOrder>(`/delivery/orders/${params.id}`);
@@ -92,20 +89,19 @@ export default function DeliveryOrderPage() {
     }
   }
 
-  async function pay(event: FormEvent) {
-    event.preventDefault();
+  async function completeTrip(payload: Record<string, unknown>) {
     if (!order) return;
     setBusy(true);
     setError("");
     try {
-      const next = await api<DeliveryOrder>(`/delivery/orders/${order.id}/payments`, {
+      const next = await api<DeliveryOrder>(`/delivery/orders/${order.id}/complete`, {
         method: "POST",
-        body: JSON.stringify({ amount: Number(payAmount), method: payMethod }),
+        body: JSON.stringify(payload),
       });
       setOrder(next);
-      setPayAmount("");
+      setCompleting(false);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to record the payment.");
+      setError(caught instanceof Error ? caught.message : "Unable to complete the trip.");
     } finally {
       setBusy(false);
     }
@@ -120,9 +116,9 @@ export default function DeliveryOrderPage() {
       action={order && (
         <div className="flex gap-2">
           <button type="button" onClick={() => window.print()} className={buttonClass}>Waybill</button>
-          {!editing && order.status !== "settled" && order.status !== "cancelled" && order.status !== "completed" && (
+          {!editing && order.status !== "settled" && order.status !== "cancelled" && (
             <button type="button" onClick={() => openEditor().catch((caught) => setError(caught instanceof Error ? caught.message : "Unable to edit."))} className={buttonClass}>
-              {order.status === "draft" ? "Assign lorry and driver" : "Edit trip"}
+              {order.status === "pending" || order.status === "draft" ? "Assign lorry and driver" : order.status === "completed" ? "Add trip details" : "Edit trip"}
             </button>
           )}
         </div>
@@ -140,23 +136,24 @@ export default function DeliveryOrderPage() {
           saving={busy}
           error=""
           showConfirm={false}
+          phase={order.status === "completed" ? "complete" : "assign"}
           onSave={(draft) => save(draft)}
         />
       ) : order && (
         <div className="space-y-4">
           <div className="no-print flex flex-wrap items-center gap-2">
             <span className={`px-2 py-1 text-[10px] font-bold uppercase ${statusClass(order.status)}`}>{STATUS_LABEL[order.status] ?? order.status}</span>
-            {(NEXT[order.status] ?? []).map((step) => (
-              <button key={step.status} disabled={busy} type="button" onClick={() => move(step.status)} className="inline-flex h-8 items-center bg-[#f5c842] px-3 text-[11px] font-semibold disabled:opacity-50">{step.label}</button>
-            ))}
+            {order.status === "ongoing" && (
+              <button disabled={busy} type="button" onClick={() => { setError(""); setCompleting(true); }} className="inline-flex h-8 items-center bg-[#f5c842] px-3 text-[11px] font-semibold disabled:opacity-50">Completed</button>
+            )}
             {order.status === "cancelled" && (
               <button
                 disabled={busy}
                 type="button"
-                onClick={() => move(order.assignments.some((row) => row.lorry_id) ? "accepted" : "draft")}
+                onClick={() => move(order.assignments.some((row) => row.crew.some((member) => member.role === "driver")) ? "accepted" : "pending")}
                 className="inline-flex h-8 items-center bg-[#f5c842] px-3 text-[11px] font-semibold disabled:opacity-50"
               >
-                {order.assignments.some((row) => row.lorry_id) ? "Reopen" : "Reopen as draft"}
+                {order.assignments.some((row) => row.crew.some((member) => member.role === "driver")) ? "Reopen" : "Reopen as pending"}
               </button>
             )}
             {CAN_CANCEL.has(order.status) && (
@@ -165,17 +162,17 @@ export default function DeliveryOrderPage() {
             <Link href="/delivery/orders" className="ml-auto text-xs font-bold text-[#167c73]">All orders</Link>
           </div>
 
-          {order.status === "accepted" && (
-            <p className="text-sm text-[#6f746e]">Add the kilometres the lorry travelled, then record the payment. The payment marks this delivery completed.</p>
+          {(order.status === "pending" || order.status === "draft") && (
+            <p className="text-sm text-[#6f746e]">Assign a lorry and driver. The order stays pending until a driver is saved.</p>
           )}
-
-          {order.status === "ongoing" && (
-            <Panel className="no-print p-4">
-              <label className="block text-[10px] font-bold uppercase tracking-wide text-[#6f746e]">
-                Receiver
-                <input value={receiver} onChange={(event) => setReceiver(event.target.value)} placeholder="Name at the drop" className={`${inputClass} mt-1`} />
-              </label>
-            </Panel>
+          {order.status === "accepted" && (
+            <p className="text-sm text-[#6f746e]">This trip starts automatically around 8:00 on the delivery date.</p>
+          )}
+          {order.status === "completed" && order.bill?.status === "owe_in" && (
+            <p className="text-sm text-[#6f746e]">This payment is on owe in{order.bill.owe_in_due_date ? ` until ${order.bill.owe_in_due_date}` : ""}. Collect it from Payments, including cheques. The order settles when the balance is clear.</p>
+          )}
+          {order.status === "completed" && order.bill?.status !== "owe_in" && (
+            <p className="text-sm text-[#6f746e]">The balance is collected on the payment. The order settles when that payment is clear.</p>
           )}
 
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
@@ -202,7 +199,7 @@ export default function DeliveryOrderPage() {
                 {order.cargo.length > 0 && (
                   <p className="mt-2 text-sm">Cargo: {order.cargo.map((line) => `${line.description} · ${line.pieces} pcs · ${line.weight_ton} t`).join("; ")}</p>
                 )}
-                <p className="mt-3 text-sm">{order.assignments.some((row) => (row.actual_km ?? 0) > 0) ? `${order.assignments.reduce((sum, row) => sum + (row.actual_km ?? 0), 0)} km travelled` : order.distance_km ? `${order.distance_km} km × Rs ${order.rate_per_km}` : "Kilometres are added with the lorry."}</p>
+                <p className="mt-3 text-sm">{order.assignments.some((row) => (row.actual_km ?? 0) > 0) ? `${order.assignments.reduce((sum, row) => sum + (row.actual_km ?? 0), 0)} km travelled` : order.distance_km ? `${order.distance_km} km × Rs ${order.rate_per_km}` : "Kilometres are added after the delivery is complete."}</p>
                 {order.customer && <p className="mt-2 text-sm">{order.customer.name} · {order.customer.phone}</p>}
                 {order.receiver_name && <p className="mt-2 text-sm">Received by {order.receiver_name}</p>}
               </Panel>
@@ -219,7 +216,7 @@ export default function DeliveryOrderPage() {
                       <li key={member.id ?? member.employee_id} className="flex justify-between">
                         <span className="uppercase text-[10px] font-bold text-[#6f746e]">{member.role}</span>
                         <span className="flex-1 px-2">{member.employee?.name ?? "Crew"}</span>
-                        <span>{money(member.charge)}</span>
+                        <span>{member.role === "driver" && (member.charge_per_km ?? 0) > 0 ? `${member.charge_per_km}/km · ${money(member.charge)}` : money(member.charge)}</span>
                       </li>
                     ))}
                   </ul>
@@ -255,26 +252,28 @@ export default function DeliveryOrderPage() {
                   </span>
                 </div>
               </Panel>
-              {order.status !== "draft" && order.status !== "cancelled" && (
-                <form onSubmit={pay} className="no-print space-y-2">
-                  <Panel className="space-y-2 p-4">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-[#6f746e]">Payment</p>
-                    {order.status === "accepted" && <p className="text-xs text-[#6f746e]">Recording a payment marks this delivery completed.</p>}
-                    <input value={payAmount} onChange={(event) => setPayAmount(event.target.value)} placeholder="Amount" className={inputClass} />
-                    <select value={payMethod} onChange={(event) => setPayMethod(event.target.value)} className={inputClass}>
-                      <option value="cash">Cash</option>
-                      <option value="card">Card</option>
-                      <option value="bank_transfer">Bank transfer</option>
-                      <option value="cheque">Cheque</option>
-                      <option value="other">Other</option>
-                    </select>
-                    <button disabled={busy || !payAmount} className={buttonClass} type="submit">Record payment</button>
-                  </Panel>
-                </form>
+              {(order.status === "completed" || order.status === "settled") && order.bill && (
+                <Panel className="no-print space-y-2 p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-[#6f746e]">Payment</p>
+                  <p className="text-sm font-semibold uppercase">{order.bill.status === "owe_in" ? "Owe in" : order.bill.status === "paid" || order.bill.status === "closed" ? "Paid" : order.bill.status.replaceAll("_", " ")}</p>
+                  <p className="text-xs text-[#6f746e]">Cheques and the remaining balance are handled on the payment.</p>
+                  <Link href={`/bills/${order.bill.id}`} className={buttonClass}>Open payment</Link>
+                </Panel>
               )}
             </div>
           </div>
         </div>
+      )}
+      {order && completing && (
+        <DeliveryCompleteModal
+          order={order}
+          receiver={receiver}
+          busy={busy}
+          error={error}
+          onReceiver={setReceiver}
+          onCancel={() => setCompleting(false)}
+          onComplete={(payload) => completeTrip(payload)}
+        />
       )}
     </AppShell>
   );

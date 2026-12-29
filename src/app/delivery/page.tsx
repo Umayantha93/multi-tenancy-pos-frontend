@@ -55,7 +55,7 @@ export default function DeliveryTodayPage() {
                     <td className="px-3 py-2">{order.pickup_name} → {order.drop_name}</td>
                     <td className="px-3 py-2 text-right">{order.distance_km}</td>
                     <td className="px-3 py-2 text-right">{money(order.customer_total)}</td>
-                    <td className="px-3 py-2 text-right">{order.status === "draft" ? "—" : money(order.margin)}</td>
+                    <td className="px-3 py-2 text-right">{order.status === "pending" || order.status === "draft" ? "—" : money(order.margin)}</td>
                     <td className="px-3 py-2"><span className={`px-1.5 py-0.5 text-[10px] font-bold uppercase ${statusClass(order.status)}`}>{STATUS_LABEL[order.status] ?? order.status}</span></td>
                   </tr>
                 ))}
