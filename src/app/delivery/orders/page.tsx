@@ -8,7 +8,7 @@ import { ErrorMessage, ListPager, PageState, Panel, inputClass } from "@/compone
 import { api, money } from "@/lib/api";
 import { DeliveryOrder, STATUS_LABEL, statusClass } from "@/lib/delivery";
 
-const STATUSES = ["pending", "accepted", "ongoing", "completed", "settled", "cancelled"] as const;
+const STATUSES = ["pending", "ongoing", "accepted", "completed", "settled", "cancelled"] as const;
 
 type OrdersPage = {
   data: DeliveryOrder[];
@@ -92,17 +92,16 @@ export default function DeliveryOrdersPage() {
             <X size={14} /> Clear date
           </button>
         )}
+        <label className="block min-w-44">
+          <span className="mb-1 block text-[10px] font-bold uppercase text-[#6f746e]">Shortlist</span>
+          <select value={status} onChange={(event) => setStatus(event.target.value)} className={inputClass}>
+            <option value="">All ({allCount})</option>
+            {STATUSES.map((value) => (
+              <option key={value} value={value}>{STATUS_LABEL[value]} ({Number(counts[value] ?? 0)})</option>
+            ))}
+          </select>
+        </label>
       </div>
-
-      <label className="mb-4 block max-w-xs">
-        <span className="mb-1 block text-[10px] font-bold uppercase text-[#6f746e]">Shortlist</span>
-        <select value={status} onChange={(event) => setStatus(event.target.value)} className={inputClass}>
-          <option value="">All ({allCount})</option>
-          {STATUSES.map((value) => (
-            <option key={value} value={value}>{STATUS_LABEL[value]} ({Number(counts[value] ?? 0)})</option>
-          ))}
-        </select>
-      </label>
 
       {error && <ErrorMessage message={error} />}
       {!orders && loading ? <PageState message="Loading orders..." /> : orders && (

@@ -53,6 +53,7 @@ export default function CustomerDetailPage() {
   const [salesRefs, setSalesRefs] = useState<Array<{ id: number; name: string }>>([]);
   const profile = useBusinessProfile();
   const wholesale = profile.type === "wholesale";
+  const delivery = profile.type === "delivery";
 
   useEffect(() => {
     setCanWhatsapp(currentFeatures().includes("bill_whatsapp"));
@@ -141,9 +142,15 @@ export default function CustomerDetailPage() {
                     Sell on credit
                   </Link>
                 )}
-                <Link href={`/customers/${customer.id}/statement`} className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap border border-[#d7d3c8] px-3 text-xs font-bold uppercase">
-                  <Printer size={13} /> Statement
-                </Link>
+                {delivery ? (
+                  <Link href={`/delivery/billing/${customer.id}`} className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap border border-[#d7d3c8] px-3 text-xs font-bold uppercase">
+                    Monthly bill
+                  </Link>
+                ) : (
+                  <Link href={`/customers/${customer.id}/statement`} className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap border border-[#d7d3c8] px-3 text-xs font-bold uppercase">
+                    <Printer size={13} /> Statement
+                  </Link>
+                )}
                 <button type="button" onClick={() => setEditing((value) => !value)} className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap border border-[#d7d3c8] px-3 text-xs font-bold uppercase">
                   <Pencil size={13} /> {editing ? "Cancel" : "Edit"}
                 </button>

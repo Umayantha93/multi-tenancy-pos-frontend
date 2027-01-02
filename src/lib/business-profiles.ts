@@ -630,16 +630,15 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
       { href: "/delivery/orders/new", label: "New order", feature: "delivery_orders" },
       { href: "/delivery/lorries", label: "Lorries", feature: "delivery_lorries" },
       { href: "/delivery/orders", label: "Orders", feature: "delivery_orders" },
-      { href: "/bills", label: "Payments", feature: "billing" },
+      { href: "/delivery/billing", label: "Payments", feature: "billing" },
     ],
     defaultFeatures: [
-      "delivery_orders", "delivery_lorries", "delivery_rates", "customers", "billing", "bill_sms",
+      "delivery_orders", "delivery_lorries", "customers", "billing", "bill_sms",
       "employees_management", "balance_sheet", "reports",
     ],
     moduleCatalog: [
       { key: "delivery_orders", name: "Orders", group: "Dispatch" },
       { key: "delivery_lorries", name: "Lorries", group: "Dispatch" },
-      { key: "delivery_rates", name: "Rate card", group: "Dispatch" },
       ...sharedPeopleFinance
         .filter((item) => item.key !== "attendance" && item.key !== "payroll")
         .map((item) => item.key === "billing" ? { ...item, name: "Payments" } : item.key === "employees_management" ? { ...item, name: "Crew" } : item),
@@ -651,8 +650,7 @@ export const BUSINESS_PROFILES: Record<BusinessType, BusinessProfile> = {
       { href: "/delivery/crew", label: "Crew", icon: Users, feature: "employees_management" },
       { href: "/delivery/pay", label: "Salaries", icon: Wallet, feature: "delivery_orders" },
       { href: "/customers", label: "Companies", icon: Contact, feature: "customers" },
-      { href: "/delivery/rates", label: "Rate card", icon: Target, feature: "delivery_rates" },
-      { href: "/bills", label: "Payments", icon: ReceiptText, feature: "billing" },
+      { href: "/delivery/billing", label: "Payments", icon: ReceiptText, feature: "billing" },
       billProfitsNav,
       ...sharedNavTail.filter((item) => !["/my-jobs", "/customers", "/employees", "/shifts", "/leave", "/attendance", "/payroll"].includes(item.href)),
     ],

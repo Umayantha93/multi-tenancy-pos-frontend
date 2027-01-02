@@ -21,6 +21,8 @@ type SalaryRow = {
   advance_orders: Deduction[];
   ot_hours: number;
   ot_pay: number;
+  night_shift_pay?: number;
+  custom_pay?: number;
   net: number;
 };
 
@@ -78,6 +80,8 @@ export default function SalariesPage() {
                 <p className="mt-1 text-sm text-[#6f746e]">Advance: {row.advance_orders.map((item) => `${item.number} ${money(item.amount)}`).join(" · ")}</p>
               )}
               {row.ot_pay > 0 && <p className="mt-1 text-sm">OT {row.ot_hours} h · {money(row.ot_pay)}</p>}
+              {(row.night_shift_pay ?? 0) > 0 && <p className="mt-1 text-sm">Night shift {money(row.night_shift_pay ?? 0)}</p>}
+              {(row.custom_pay ?? 0) > 0 && <p className="mt-1 text-sm">Custom charges {money(row.custom_pay ?? 0)}</p>}
             </Panel>
           ))}
         </div>

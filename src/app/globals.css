@@ -122,6 +122,14 @@ button, a { -webkit-tap-highlight-color: transparent; }
     background: white !important;
     background-image: none !important;
   }
+  .min-h-screen {
+    display: block !important;
+  }
+  main,
+  .page-enter {
+    width: 100% !important;
+    max-width: none !important;
+  }
   .page-enter {
     padding: 0 !important;
   }
@@ -252,6 +260,63 @@ button, a { -webkit-tap-highlight-color: transparent; }
   }
   main {
     padding: 0 !important;
+  }
+}
+
+@media print {
+  @page delivery {
+    size: A4 landscape;
+    margin: 7mm 8mm;
+  }
+  html.delivery-print:not(.thermal-print) {
+    page: delivery;
+  }
+  html.delivery-print:not(.thermal-print) .bill-print-sheet {
+    font-size: 9px;
+    line-height: 1.2;
+    padding: 0 !important;
+    border: none !important;
+  }
+  html.delivery-print:not(.thermal-print) .bill-letterhead {
+    padding: 0 0 4px !important;
+    margin-bottom: 4px !important;
+  }
+  html.delivery-print:not(.thermal-print) .bill-letterhead h1,
+  html.delivery-print:not(.thermal-print) .bill-letterhead h2 {
+    font-size: 1.15rem !important;
+  }
+  html.delivery-print:not(.thermal-print) .delivery-bill-letterhead img.bill-logo {
+    height: 2.4rem !important;
+    width: 2.4rem !important;
+  }
+  html.delivery-print:not(.thermal-print) .delivery-trip-table {
+    min-width: 0 !important;
+    width: 100% !important;
+    table-layout: fixed;
+  }
+  html.delivery-print:not(.thermal-print) .delivery-trip-table th,
+  html.delivery-print:not(.thermal-print) .delivery-trip-table td {
+    padding: 3px 4px !important;
+    font-size: 9px !important;
+    line-height: 1.2 !important;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  html.delivery-print:not(.thermal-print) .delivery-trip-table th {
+    font-size: 8px !important;
+  }
+  html.delivery-print:not(.thermal-print) .delivery-trip-table th:nth-child(7),
+  html.delivery-print:not(.thermal-print) .delivery-trip-table td:nth-child(7) {
+    white-space: normal;
+  }
+  html.delivery-print:not(.thermal-print) .bill-print-sheet .grid {
+    display: grid !important;
+  }
+  html.delivery-print:not(.thermal-print) .overflow-x-auto {
+    overflow: visible !important;
+  }
+  html.delivery-print:not(.thermal-print) .bill-print-sheet .space-y-4 > * + * {
+    margin-top: 6px !important;
   }
 }
 
