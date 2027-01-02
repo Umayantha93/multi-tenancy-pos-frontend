@@ -437,7 +437,6 @@ export function DeliveryOrderForm({
           <p className="text-xs text-[#b84837]">{bi(`Every lorry is held on ${draft.scheduled_on}. Choose another date and the free ones can be selected.`, `${draft.scheduled_on} දිනයේ සෑම ලොරියක්ම වෙන් කර ඇත. වෙන දිනයක් තෝරන්න.`)}</p>
         )}
         {draft.assignments.map((row, index) => {
-          const lorry = yard.find((item) => String(item.id) === row.lorry_id);
           return (
             <div key={index} className="border border-[#e2ded4] p-3">
               <div className="grid gap-2 md:grid-cols-[1.4fr_1fr_auto]">
@@ -507,10 +506,6 @@ export function DeliveryOrderForm({
                     <Field label={bi("Kilometres travelled", "ගමන් කළ කිලෝමීටර්")}>
                       <input value={row.actual_km} onChange={(event) => updateAssignment(index, { actual_km: event.target.value })} className={inputClass} />
                     </Field>
-                    <p className="self-end text-xs text-[#6f746e]">
-                      {bi("Lorry rate", "ලොරි ගාස්තුව")} Rs {moneyNumber(lorry?.rate_per_km)} / km
-                      {moneyNumber(row.actual_km) > 0 ? ` · ${money(moneyNumber(row.actual_km) * moneyNumber(lorry?.rate_per_km))}` : ""}
-                    </p>
                     <Field label={bi("Advance", "අත්තිකාරම්")}>
                       <input value={row.advance} onChange={(event) => updateAssignment(index, { advance: event.target.value })} className={inputClass} />
                     </Field>
@@ -531,7 +526,7 @@ export function DeliveryOrderForm({
                   )}
                 </p>
               )}
-              <p className="mt-2 text-xs text-[#6f746e]">{bi("Checked means the company pays it and it is added to the bill. Unchecked batta is deducted from the driver's month-end salary. Unchecked fuel stays an expense.", "සලකුණු කළ විට සමාගම ගෙවන අතර බිලට එකතු වේ. සලකුණු නොකළ බත්ත මාස අවසාන රියදුරු වැටුපෙන් අඩු වේ. සලකුණු නොකළ ඉන්ධන වියදමක් ලෙස පවතී.")}</p>
+              <p className="mt-2 text-xs text-[#6f746e]">{bi("Unchecked batta is deducted from the driver's month-end salary. Fuel stays a tenant expense. Company charges are entered when the trip is completed.", "සලකුණු නොකළ බත්ත මාස අවසාන රියදුරු වැටුපෙන් අඩු වේ. ඉන්ධනය ආයතන වියදමකි. සමාගම් ගාස්තු ගමන අවසන් කරන විට ඇතුළත් කරයි.")}</p>
             </div>
           );
         })}

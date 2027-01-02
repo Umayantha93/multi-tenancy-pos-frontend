@@ -17,14 +17,11 @@ export default function LorriesPage() {
   const [trunk, setTrunk] = useState("");
   const [capacity, setCapacity] = useState("");
   const [kmPerLitre, setKmPerLitre] = useState("");
-  const [ratePerKm, setRatePerKm] = useState("");
-  const [rateDrafts, setRateDrafts] = useState<Record<number, string>>({});
   const [trunkDrafts, setTrunkDrafts] = useState<Record<number, string>>({});
 
   async function load() {
     const result = await api<{ data: Lorry[] }>("/delivery/lorries");
     setLorries(result.data);
-    setRateDrafts(Object.fromEntries(result.data.map((lorry) => [lorry.id, lorry.rate_per_km ? String(lorry.rate_per_km) : ""])));
     setTrunkDrafts(Object.fromEntries(result.data.map((lorry) => [lorry.id, lorry.trunk_ft ?? ""])));
   }
 
@@ -45,7 +42,6 @@ export default function LorriesPage() {
           trunk_ft: trunk,
           capacity_ton: capacity === "" ? null : Number(capacity),
           km_per_litre: kmPerLitre === "" ? null : Number(kmPerLitre),
-          rate_per_km: ratePerKm === "" ? 0 : Number(ratePerKm),
           status: "available",
         }),
       });
@@ -53,7 +49,6 @@ export default function LorriesPage() {
       setTrunk("");
       setCapacity("");
       setKmPerLitre("");
-      setRatePerKm("");
       await load();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to add the lorry.");
@@ -77,23 +72,6 @@ export default function LorriesPage() {
     }
   }
 
-  async function saveRate(lorry: Lorry) {
-    setError("");
-    try {
-      await api(`/delivery/lorries/${lorry.id}`, {
-        method: "PUT",
-        body: JSON.stringify({
-          plate: lorry.plate,
-          body: lorry.body,
-          rate_per_km: rateDrafts[lorry.id] === "" ? 0 : Number(rateDrafts[lorry.id]),
-        }),
-      });
-      await load();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to save the lorry rate.");
-    }
-  }
-
   async function setStatus(lorry: Lorry, status: string) {
     setError("");
     try {
@@ -110,7 +88,7 @@ export default function LorriesPage() {
   return (
     <AppShell title="Lorries" eyebrow="Yard">
       {error && <ErrorMessage message={error} />}
-      <form onSubmit={add} className="mb-4 grid gap-2 border border-[#d7d3c8] bg-[#fbfaf6] p-3 sm:grid-cols-2 lg:grid-cols-[1.1fr_0.7fr_0.9fr_0.5fr_0.6fr_0.6fr_auto]">
+      <form onSubmit={add} className="mb-4 grid gap-2 border border-[#d7d3c8] bg-[#fbfaf6] p-3 sm:grid-cols-2 lg:grid-cols-[1.1fr_0.7fr_0.9fr_0.5fr_0.6fr_auto]">
         <input required value={plate} onChange={(event) => setPlate(event.target.value)} placeholder="Plate" className={inputClass} />
         <select value={body} onChange={(event) => setBody(event.target.value as (typeof BODIES)[number])} className={inputClass}>
           {BODIES.map((item) => <option key={item} value={item}>{BODY_LABEL[item]}</option>)}
@@ -121,7 +99,6 @@ export default function LorriesPage() {
         </select>
         <input value={capacity} onChange={(event) => setCapacity(event.target.value)} placeholder="Tons" className={inputClass} />
         <input value={kmPerLitre} onChange={(event) => setKmPerLitre(event.target.value)} placeholder="Km / litre" className={inputClass} />
-        <input value={ratePerKm} onChange={(event) => setRatePerKm(event.target.value)} placeholder="Rs / km" className={inputClass} />
         <button disabled={saving} className={buttonClass} type="submit">{saving ? "Saving..." : "Add lorry"}</button>
       </form>
       {!lorries && !error ? <PageState message="Loading the yard..." /> : lorries && (
@@ -147,23 +124,6 @@ export default function LorriesPage() {
                   {TRUNK_LENGTHS.map((length) => <option key={length} value={length}>{trunkLabel(length)}</option>)}
                 </select>
               </label>
-              <form
-                className="mt-3 flex items-end gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  saveRate(lorry);
-                }}
-              >
-                <label className="block text-[10px] font-bold uppercase tracking-wide text-[#6f746e]">
-                  Rs / km
-                  <input
-                    value={rateDrafts[lorry.id] ?? ""}
-                    onChange={(event) => setRateDrafts((current) => ({ ...current, [lorry.id]: event.target.value }))}
-                    className={`${inputClass} mt-1 w-24`}
-                  />
-                </label>
-                <button className={buttonClass} type="submit">Save rate</button>
-              </form>
               <button
                 type="button"
                 className="mt-3 text-xs font-bold text-[#167c73]"

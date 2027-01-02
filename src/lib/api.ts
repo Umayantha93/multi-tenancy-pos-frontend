@@ -180,6 +180,7 @@ export type Tenant = {
   show_advance_payment?: boolean;
   show_bank_details?: boolean;
   next_bill_number?: string | null;
+  owner_name?: string | null;
   owner_email?: string | null;
   owner_phone?: string | null;
   owner_phones?: PhoneEntry[] | null;
