@@ -2,7 +2,7 @@
 
 import { FormEvent, Fragment, type MouseEvent as ReactMouseEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { ChevronDown, CreditCard, Lock, MessageCircle, MessageSquare, Percent, Plus, Printer, RotateCcw, ShieldCheck, Trash2, X } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { EmployeePicker } from "@/components/employee-picker";
@@ -95,6 +95,7 @@ type Bill = {
   service_vehicle_class_id?: number | null;
   service_vehicle_class?: { id: number; name: string } | null;
   hide_amounts?: boolean;
+  delivery_month?: { customer_id: number; lorry_id?: number | null; year: number; month: number } | null;
   is_free?: boolean;
   is_comeback?: boolean;
   free_reason?: string | null;
@@ -261,6 +262,7 @@ function lineSection(item: { type: string; section?: string | null }, jobKind?: 
 
 export default function BillDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const t = useT();
   const { locale } = useLocale();
   const [bill, setBill] = useState<Bill | null>(null);
@@ -783,6 +785,16 @@ export default function BillDetailPage() {
   const load = useCallback(() => {
     api<Bill>(`/bills/${id}`)
       .then((result) => {
+        if (currentUser()?.tenant?.business_type === "delivery") {
+          if (result.delivery_month?.lorry_id) {
+            router.replace(`/delivery/billing/${result.delivery_month.customer_id}/${result.delivery_month.lorry_id}?year=${result.delivery_month.year}&month=${result.delivery_month.month}`);
+          } else if (result.delivery_month) {
+            router.replace(`/delivery/billing/${result.delivery_month.customer_id}?year=${result.delivery_month.year}&month=${result.delivery_month.month}`);
+          } else {
+            router.replace("/delivery/billing");
+          }
+          return;
+        }
         setBill(result);
         if (!headerEditingRef.current) {
           setHeaderEditing(false);
@@ -815,7 +827,7 @@ export default function BillDetailPage() {
         setEmployeeIds((result.employees ?? []).map((employee) => employee.id));
       })
       .catch((caught) => setError(caught.message));
-  }, [id]);
+  }, [id, router]);
 
   const loadParts = useCallback((term = "") => {
     const params = new URLSearchParams({ per_page: "100" });

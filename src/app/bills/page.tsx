@@ -131,6 +131,9 @@ export default function BillsPage() {
   const profile = useBusinessProfile();
   const t = useT();
   const router = useRouter();
+  useEffect(() => {
+    if (profile.type === "delivery") router.replace("/delivery/billing");
+  }, [profile.type, router]);
   const isStore = usesStoreCounter(profile.type);
   const rangeInvalid = Boolean(dateFrom && dateTo && dateFrom > dateTo);
   const userFilters = `${search}\0${status}\0${closedKind}\0${dateFrom}\0${dateTo}\0${subject}`;
